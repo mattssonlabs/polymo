@@ -14,7 +14,7 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
     let find = |matches: &dyn Fn(&Project) -> bool| -> Vec<&Project> {
         projects.iter().filter(|project| matches(project)).collect()
     };
-    let mut found = find(&|project| project.name == reference || project.key() == reference);
+    let mut found = find(&|project| *project.name == *reference || project.key() == reference);
     if found.is_empty() {
         found = find(&|project| project.path == reference);
     }
@@ -163,7 +163,7 @@ impl Workspace {
     /// The shortest name that `get` finds this project by.
     pub fn name_of(&self, project: &Project) -> String {
         let same = self.projects.iter().filter(|other| other.name == project.name);
-        if same.count() > 1 { project.key() } else { project.name.clone() }
+        if same.count() > 1 { project.key() } else { project.name.to_string() }
     }
 
     /// The project that a file belongs to. More than one if they share a folder.
@@ -188,7 +188,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DeclaredLinks;
+    use crate::{DeclaredLinks, Visibility};
 
     fn project(ecosystem: &str, name: &str, path: &str, uses: &[&str]) -> Project {
         Project {
@@ -196,8 +196,8 @@ mod tests {
             ecosystem: ecosystem.into(),
             name: name.into(),
             version: Some("1.0.0".into()),
-            published: Some(false),
-            uses: uses.iter().map(ToString::to_string).collect(),
+            visibility: Some(Visibility::Private),
+            uses: uses.iter().map(|name| (*name).into()).collect(),
         }
     }
 
@@ -214,7 +214,7 @@ mod tests {
     }
 
     fn names<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Vec<&'a str> {
-        projects.into_iter().map(|project| project.name.as_str()).collect()
+        projects.into_iter().map(|project| &*project.name).collect()
     }
 
     #[test]
