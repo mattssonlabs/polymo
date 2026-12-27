@@ -871,6 +871,7 @@ dependencies = [
  "polymo-node",
  "polymo-python",
  "polymo-release",
+ "polymo-scripts",
  "polymo-workspace",
  "serde",
  "serde_json",
@@ -977,6 +978,16 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "polymo-scripts"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "polymo-release",
+ "polymo-support",
+ "polymo-workspace",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ use polymo_release::{
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
     targets::{ForgeRelease, GitTag},
 };
+use polymo_scripts::CommandTarget;
 use polymo_workspace::{DeclaredLinks, Ecosystem, LinkSource, Workspace};
 use serde::Deserialize;
 
@@ -59,7 +60,7 @@ struct GoSettings {
 struct ReleaseSettings {
     notes: String,
     rules: Vec<BuiltInRule>,
-    targets: Vec<BuiltInTarget>,
+    targets: Vec<TargetSetting>,
     /// Files that can never go live.
     ignore: Vec<String>,
     hold_back: Vec<String>,
@@ -73,6 +74,13 @@ enum BuiltInRule {
     ChangesHaveNotes,
     NotesListUsers,
     PublishedCodeIsInstalled,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum TargetSetting {
+    BuiltIn(BuiltInTarget),
+    Command { name: String, projects: Vec<String>, command: Vec<String> },
 }
 
 #[derive(Deserialize)]
@@ -100,7 +108,7 @@ impl Default for ReleaseSettings {
         Self {
             notes: Changesets::default().folder,
             rules: vec![BuiltInRule::ChangesHaveNotes, BuiltInRule::NotesListUsers],
-            targets: vec![BuiltInTarget::GitTag],
+            targets: vec![TargetSetting::BuiltIn(BuiltInTarget::GitTag)],
             ignore: vec!["**/*.test.*".into()],
             hold_back: vec![],
             main_branch: "main".into(),
@@ -157,8 +165,11 @@ pub fn load(folder: &Path) -> Result<Setup> {
     }
     let targets = release.targets.into_iter().map(|target| -> Box<dyn Target> {
         match target {
-            BuiltInTarget::GitTag => Box::new(GitTag),
-            BuiltInTarget::GithubRelease => Box::new(ForgeRelease),
+            TargetSetting::BuiltIn(BuiltInTarget::GitTag) => Box::new(GitTag),
+            TargetSetting::BuiltIn(BuiltInTarget::GithubRelease) => Box::new(ForgeRelease),
+            TargetSetting::Command { name, projects, command } => {
+                Box::new(CommandTarget { id: name, projects, command })
+            }
         }
     });
     Ok(Setup {

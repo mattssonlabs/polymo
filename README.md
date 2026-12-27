@@ -74,7 +74,11 @@ published = ["packages/dates"]
 main-branch = "main"
 hold-back = ["admin"]
 rules = ["changes-have-notes", "notes-list-users", "published-code-is-installed"]
-targets = ["git-tag", "github-release"]
+targets = [
+    { name = "deploy", projects = ["apps/web"], command = ["pnpm", "run", "deploy"] },
+    "git-tag",
+    "github-release",
+]
 ```
 
 ## How it's built
@@ -84,7 +88,7 @@ targets = ["git-tag", "github-release"]
 | [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
 | [`crates/release`](crates/release) | Polymo Release. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git, GitHub and the note format |
+| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and commands |
 | [`crates/support`](crates/support) | What several of those need, like running programs |
 | [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages, registries and hosts there are |
 
