@@ -1,7 +1,9 @@
 use std::{error::Error, fmt};
 
+use serde::{Deserialize, Serialize};
+
 /// A mistake that the user has to fix. Other failures are an [`anyhow::Error`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidationIssue {
     pub message: String,
     pub help: Option<String>,

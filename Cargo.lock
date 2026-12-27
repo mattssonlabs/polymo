@@ -1414,6 +1414,9 @@ dependencies = [
  "polymo-support",
  "polymo-workspace",
  "relative-path",
+ "semver",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

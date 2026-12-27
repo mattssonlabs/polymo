@@ -85,6 +85,20 @@ targets = [
 ]
 ```
 
+### Add a language or a rule
+
+A script in any language can add one, without compiling anything:
+
+```toml
+[scripts]
+elixir = { command = ["python3", "tools/elixir.py"] }
+
+[release]
+rules = ["changes-have-notes", { command = ["python3", "tools/my_rule.py"] }]
+```
+
+Polymo starts the script for each question, with JSON on its standard input like `{ "protocol": 1, "method": "findProjects" }`, and reads the answer as JSON. The questions are described in [ecosystem.rs](crates/integrations/scripts/src/ecosystem.rs) and [rule.rs](crates/integrations/scripts/src/rule.rs), and [scripts.rs](crates/cli/tests/scripts.rs) has a small example of both.
+
 ## How it's built
 
 | Folder | What's in it |
@@ -93,7 +107,7 @@ targets = [
 | [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
 | [`crates/release`](crates/release) | A release planner with semantic versioning and automatic bumps for dependents |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and commands |
+| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and scripts |
 | [`crates/support`](crates/support) | Running programs and editing manifests |
 | [`crates/cli`](crates/cli) | The command line, where [config.rs](crates/cli/src/config.rs) puts the parts together |
 
