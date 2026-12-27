@@ -1,4 +1,4 @@
-//! A repo with TypeScript, Rust and Go, in a temporary folder.
+//! A repo with TypeScript, Rust, Go and Python, in a temporary folder.
 #![allow(dead_code, reason = "not every test file uses everything")]
 
 use std::{

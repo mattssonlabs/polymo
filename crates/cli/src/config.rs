@@ -14,6 +14,7 @@ use polymo_git::Git;
 use polymo_github::GitHub;
 use polymo_go::Go;
 use polymo_node::Node;
+use polymo_python::{Index, Python};
 use polymo_release::{
     ByType, Config,
     interfaces::{ReleaseEcosystem, Rule, Target},
@@ -34,6 +35,7 @@ struct File {
     /// Links between languages, which no manifest has.
     uses: BTreeMap<String, Vec<String>>,
     go: GoSettings,
+    python: Index,
     release: ReleaseSettings,
 }
 
@@ -43,6 +45,7 @@ enum BuiltInEcosystem {
     Node,
     Cargo,
     Go,
+    Python,
 }
 
 #[derive(Default, Deserialize)]
@@ -81,11 +84,12 @@ enum BuiltInTarget {
 
 impl Default for File {
     fn default() -> Self {
-        use BuiltInEcosystem::{Cargo, Go, Node};
+        use BuiltInEcosystem::{Cargo, Go, Node, Python};
         Self {
-            ecosystems: vec![Node, Cargo, Go],
+            ecosystems: vec![Node, Cargo, Go, Python],
             uses: BTreeMap::new(),
             go: GoSettings::default(),
+            python: Index::default(),
             release: ReleaseSettings::default(),
         }
     }
@@ -133,13 +137,14 @@ pub fn load(folder: &Path) -> Result<Setup> {
     } else {
         File::default()
     };
-    let File { ecosystems, uses, go, release } = file;
+    let File { ecosystems, uses, go, python, release } = file;
     let mut all: Vec<Box<dyn ReleaseEcosystem>> = vec![];
     for ecosystem in ecosystems {
         all.push(match ecosystem {
             BuiltInEcosystem::Node => Box::new(Node),
             BuiltInEcosystem::Cargo => Box::new(Cargo),
             BuiltInEcosystem::Go => Box::new(Go { published: go.published.clone() }),
+            BuiltInEcosystem::Python => Box::new(Python { index: python.clone() }),
         });
     }
     let mut rules: Vec<Box<dyn Rule>> = vec![];

@@ -7,7 +7,7 @@ use support::Repo;
 const NOTHING: &str = "No user-facing changes";
 
 /// Every project, with its folder, manifest and first version. Go has no version in a file.
-const PROJECTS: [(&str, &str, &str); 9] = [
+const PROJECTS: [(&str, &str, &str); 11] = [
     ("packages/ui", "package.json", "1.0.0"),
     ("apps/web", "package.json", "1.0.0"),
     ("apps/admin", "package.json", "1.0.0"),
@@ -17,6 +17,8 @@ const PROJECTS: [(&str, &str, &str); 9] = [
     ("apps/api", "Cargo.toml", "1.0.0"),
     ("packages/greeting", "", "1.0.0"),
     ("apps/worker", "", "1.0.0"),
+    ("packages/pydates", "pyproject.toml", "1.0.0"),
+    ("apps/jobs", "pyproject.toml", "1.0.0"),
 ];
 
 /// Checks that these projects were released, and that nothing happened to the others.
@@ -49,6 +51,7 @@ fn expect_releases(repo: &Repo, expected: &[(&str, &str, &str)]) {
     assert!(repo.read("apps/api/Cargo.toml").contains("itoa = \"1.0\""));
     repo.pass("pnpm", &["install", "--frozen-lockfile"]);
     repo.pass("cargo", &["metadata", "--locked", "--format-version", "1"]);
+    repo.pass("uv", &["lock", "--check"]);
 }
 
 #[test]
@@ -71,6 +74,7 @@ fn an_internal_package_releases_the_apps_that_use_it() {
     let repo = Repo::new();
     repo.note("rust", "prices: minor", "Prices in SEK");
     repo.note("go", "greeting: minor", "A warmer greeting");
+    repo.note("python", "pydates: minor", "Dates before 1970");
     let output = repo.polymo_passes("release version");
     expect_releases(
         &repo,
@@ -79,6 +83,8 @@ fn an_internal_package_releases_the_apps_that_use_it() {
             ("apps/api", "1.0.1", NOTHING),
             ("packages/greeting", "1.1.0", "A warmer greeting"),
             ("apps/worker", "1.0.1", NOTHING),
+            ("packages/pydates", "1.1.0", "Dates before 1970"),
+            ("apps/jobs", "1.0.1", NOTHING),
         ],
     );
     assert!(output.contains("worker 1.0.1 (patch)"), "{output}");

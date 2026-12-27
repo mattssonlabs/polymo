@@ -1,4 +1,4 @@
-//! Stands in for npm, crates.io and GitHub, so that tests never publish anything.
+//! Stands in for npm, crates.io, PyPI and GitHub, so that tests never publish anything.
 
 use std::{
     collections::BTreeMap,
@@ -52,7 +52,13 @@ impl Server {
         thread::spawn(move || {
             for mut request in http.incoming_requests() {
                 let (status, body) = own.answer(&mut request);
-                let header = "content-type: application/json".parse::<tiny_http::Header>().unwrap();
+                let is_page = request.url().starts_with("/pypi/simple");
+                let kind = if is_page {
+                    "application/vnd.pypi.simple.v1+json"
+                } else {
+                    "application/json"
+                };
+                let header = format!("content-type: {kind}").parse::<tiny_http::Header>().unwrap();
                 let response =
                     Response::from_data(body).with_status_code(status).with_header(header);
                 let _ = request.respond(response);
@@ -85,6 +91,8 @@ impl Server {
             ("npm", false) => self.upload_npm(&body),
             ("cargo", true) => self.read_cargo(&parts[1..]),
             ("cargo", false) => self.upload_cargo(&body),
+            ("pypi", true) => self.read_pypi(&parts[1..]),
+            ("pypi", false) => self.upload_pypi(&body),
             ("repos", true) => self.read_github(&parts[3..].join("/")),
             ("repos", false) => {
                 let change = format!("{} {}", request.method(), parts[3..].join("/"));
@@ -179,6 +187,37 @@ impl Server {
         let (name, version) =
             (manifest["name"].as_str().unwrap(), manifest["vers"].as_str().unwrap());
         self.upload(format!("cargo {name} {version}"), read_part(&rest).0)
+    }
+
+    fn read_pypi(&self, parts: &[&str]) -> Answer {
+        let ["simple", name] = parts else { return (404, vec![]) };
+        let files: Vec<_> = self
+            .find("pypi", name)
+            .into_iter()
+            .map(|(file, content)| {
+                let url = format!("{}/pypi/files/{file}", self.url);
+                json!({ "filename": file, "url": url, "hashes": { "sha256": to_hash(&content) } })
+            })
+            .collect();
+        if files.is_empty() {
+            return (404, vec![]);
+        }
+        json_answer(200, &json!({ "meta": { "api-version": "1.1" }, "name": name, "files": files }))
+    }
+
+    fn upload_pypi(&self, body: &[u8]) -> Answer {
+        let text = String::from_utf8_lossy(body);
+        let (_, rest) = text.split_once("filename=\"").unwrap();
+        let file = rest.split('"').next().unwrap().to_string();
+        let name = file.split('-').next().unwrap().to_string();
+        // The file is the last part, between an empty line and the boundary from the first line
+        let boundary = body.split(|byte| *byte == b'\r').next().unwrap();
+        let find = |needle: &[u8], from: usize| {
+            from + body[from..].windows(needle.len()).position(|part| part == needle).unwrap()
+        };
+        let start = find(b"\r\n\r\n", find(b"filename=\"", 0)) + 4;
+        let end = find(&[b"\r\n", boundary].concat(), start);
+        self.upload(format!("pypi {name} {file}"), body[start..end].to_vec())
     }
 
     fn read_github(&self, path: &str) -> Answer {

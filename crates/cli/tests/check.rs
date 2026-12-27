@@ -78,15 +78,19 @@ fn a_project_has_to_say_if_it_is_published() {
     let repo = Repo::new();
     repo.replace("packages/itoa/Cargo.toml", "publish = true\n", "");
     repo.replace("packages/ui/package.json", ", \"private\": true", "");
-    repo.note("one", "itoa: patch\n\"@workspace/ui\": patch", "");
+    repo.replace("packages/pydates/pyproject.toml", "published = true\n", "");
+    repo.note("one", "itoa: patch\n\"@workspace/ui\": patch\npydates: patch", "");
 
     let output = repo.polymo_fails("release check", "itoa doesn't say if it's published.");
     assert!(output.contains("@workspace/ui doesn't say if it's published."), "{output}");
-    assert_eq!(output.lines().count(), 2, "{output}");
+    assert!(output.contains("pydates doesn't say if it's published."), "{output}");
+    assert_eq!(output.lines().count(), 3, "{output}");
     // It can't be released either, so nothing is uploaded by accident
     repo.polymo_fails("release version", "Set `publish` to true or false in its Cargo.toml.");
 
     repo.replace("packages/itoa/Cargo.toml", "license", "publish = false\nlicense");
     repo.replace("packages/ui/package.json", "\"1.0.0\"", "\"1.0.0\", \"private\": false");
+    let classifiers = "classifiers = [\"Private :: Do Not Upload\"]\nrequires-python";
+    repo.replace("packages/pydates/pyproject.toml", "requires-python", classifiers);
     repo.polymo_passes("release check");
 }

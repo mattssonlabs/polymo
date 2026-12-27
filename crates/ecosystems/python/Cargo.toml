@@ -1,0 +1,19 @@
+[package]
+name = "polymo-python"
+version = "0.0.0"
+description = "Python projects in a uv workspace"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-release.workspace = true
+polymo-support.workspace = true
+polymo-workspace.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+
+[lints]
+workspace = true

@@ -869,6 +869,7 @@ dependencies = [
  "polymo-github",
  "polymo-go",
  "polymo-node",
+ "polymo-python",
  "polymo-release",
  "polymo-workspace",
  "serde",
@@ -950,6 +951,20 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+]
+
+[[package]]
+name = "polymo-python"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "polymo-release",
+ "polymo-support",
+ "polymo-workspace",
+ "serde",
+ "tempfile",
+ "toml",
+ "toml_edit",
 ]
 
 [[package]]
