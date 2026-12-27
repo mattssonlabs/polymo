@@ -14,6 +14,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           # musl, so that it runs on every Linux distribution.
@@ -27,6 +28,11 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The tests run every ecosystem's own tools. Not every runner has Go.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
       - run: npm install --global pnpm@12.30.1 && pipx install uv
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - if: runner.os == 'Linux'
