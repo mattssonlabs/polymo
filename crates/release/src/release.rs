@@ -12,7 +12,7 @@ pub struct Release<'a> {
     pub notes: Vec<ReleaseNote>,
 }
 
-/// The part of a note that goes to one project.
+/// The part of a change that goes to one project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNote {
     pub bump: Bump,
