@@ -136,10 +136,10 @@ fn add_dependents(
 
 fn find_release_notes(changes: &[Change], project: &Project) -> Vec<ReleaseNote> {
     let mut notes = vec![];
-    for change in changes.iter().filter(|change| !change.text.is_empty()) {
+    for change in changes.iter().filter(|change| !change.description.is_empty()) {
         let own = change.bumps.iter().filter(|own| own.project == project);
         for bump in own.filter_map(|own| own.bump) {
-            notes.push(ReleaseNote { bump, text: change.text.clone() });
+            notes.push(ReleaseNote { bump, description: change.description.clone() });
         }
     }
     notes
@@ -196,12 +196,16 @@ mod tests {
         Workspace::new(PathBuf::new(), projects.into(), &BTreeMap::new()).unwrap()
     }
 
-    fn change<'a>(workspace: &'a Workspace, bumps: &[(&str, &str)], text: &str) -> Change<'a> {
+    fn change<'a>(
+        workspace: &'a Workspace,
+        bumps: &[(&str, &str)],
+        description: &str,
+    ) -> Change<'a> {
         let bumps = bumps.iter().map(|(name, bump)| ProjectBump {
             project: workspace.get(name).unwrap(),
             bump: Bump::parse(bump).unwrap(),
         });
-        Change { file: "note.md".into(), text: text.into(), bumps: bumps.collect() }
+        Change { file: "note.md".into(), description: description.into(), bumps: bumps.collect() }
     }
 
     fn plan<'a>(

@@ -3,13 +3,13 @@ use relative_path::RelativePathBuf;
 
 use crate::Bump;
 
-/// What a note says: one text for all the projects that it lists.
+/// What a note says: one description for all the projects that it lists.
 #[derive(Debug, Clone)]
 pub struct Change<'a> {
     /// The note, from the root of the repo.
     pub file: RelativePathBuf,
     /// Empty when nobody will notice the change.
-    pub text: String,
+    pub description: String,
     pub bumps: Vec<ProjectBump<'a>>,
 }
 

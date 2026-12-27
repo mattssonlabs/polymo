@@ -16,5 +16,5 @@ pub struct Release<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNote {
     pub bump: Bump,
-    pub text: String,
+    pub description: String,
 }
