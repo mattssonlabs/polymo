@@ -13,11 +13,8 @@ pub trait Ecosystem: Send + Sync {
     /// Finds this ecosystem's projects in the repo. Empty when the repo doesn't use it.
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>>;
 
-    /// Fails when a version isn't valid here. Most ecosystems follow <https://semver.org>.
-    fn check_version(&self, version: &Version) -> Result<()> {
-        semver::Version::parse(version.as_str())?;
-        Ok(())
-    }
+    /// Fails when a version isn't valid in this ecosystem.
+    fn check_version(&self, version: &Version) -> Result<()>;
 }
 
 /// Which language a project is in, like `cargo`. Not a fixed list, because a repo can add its own.

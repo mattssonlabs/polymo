@@ -196,7 +196,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{DeclaredLinks, EcosystemId, Visibility};
+    use crate::{DeclaredLinks, EcosystemId, Version, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, uses: &[&str]) -> Project {
         Project {
@@ -267,6 +267,10 @@ mod tests {
             fn find_projects(&self, _root: &Path) -> Result<Vec<Project>> {
                 let web = project("node", "web", "apps/web", &[]);
                 Ok(vec![Project { version: Some("1.0".into()), ..web }])
+            }
+
+            fn check_version(&self, _version: &Version) -> Result<()> {
+                bail!("It needs three parts")
             }
         }
         let error = Workspace::load("/repo".into(), &[&Node("node".into())], &[]).unwrap_err();

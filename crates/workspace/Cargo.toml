@@ -9,7 +9,6 @@ publish.workspace = true
 anyhow.workspace = true
 derive_more.workspace = true
 relative-path.workspace = true
-semver.workspace = true
 
 [lints]
 workspace = true
