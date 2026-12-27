@@ -28,7 +28,8 @@ impl Project {
         ProjectId { ecosystem: self.ecosystem.clone(), name: self.name.clone() }
     }
 
-    pub fn folder(&self, root: &Path) -> PathBuf {
+    /// Where its folder is on this computer, given where the repo is.
+    pub fn absolute_path(&self, root: &Path) -> PathBuf {
         self.path.to_logical_path(root)
     }
 
