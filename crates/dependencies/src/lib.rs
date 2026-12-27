@@ -86,7 +86,8 @@ fn find_cycle(graph: &DiGraphMap<usize, ()>, index: usize) -> Vec<usize> {
     let cost_per_edge = 1;
     let no_estimate = 0;
     let find_path = |start| astar(graph, start, is_goal, |_| cost_per_edge, |_| no_estimate);
-    let (_, path) = graph.neighbors(index).find_map(find_path).expect("the index is in a cycle");
+    let (_, path) =
+        graph.neighbors(index).find_map(find_path).expect("the index should be in a cycle");
     path
 }
 
