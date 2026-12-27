@@ -189,13 +189,13 @@ mod tests {
         }
     }
 
-    /// `api` and `ui` depend on `prices`, and `admin` and `web` on `ui`.
+    /// `api` and `ui` depend on `prices`, `admin` on both of them, and `web` on `ui`.
     fn workspace() -> Workspace {
         let dependencies = [
             ("prices", vec![]),
             ("api", vec!["prices"]),
             ("ui", vec!["prices"]),
-            ("admin", vec!["ui"]),
+            ("admin", vec!["api", "ui"]),
             ("web", vec!["ui"]),
         ];
         let projects = dependencies.map(|(name, dependencies)| Project {
@@ -260,6 +260,26 @@ mod tests {
             ("prices 1.1.0", 2),
             ("api 1.0.1", 1),
             ("ui 1.0.1", 0),
+            ("admin 1.0.1", 0),
+            ("web 1.0.1", 0),
+        ];
+        assert_eq!(describe(&plan), expect(expected));
+    }
+
+    #[test]
+    fn a_project_is_only_bumped_once() {
+        let workspace = workspace();
+        let changes = vec![
+            change(&workspace, &[("prices", "patch")], "Fixed"),
+            change(&workspace, &[("prices", "patch"), ("api", "minor")], "New currency"),
+        ];
+        let plan = plan(&workspace, changes, &[]).unwrap();
+        let expected = [
+            ("prices 1.0.1", 2),
+            // Its own bump is bigger than the one for its dependency
+            ("api 1.1.0", 1),
+            ("ui 1.0.1", 0),
+            // Two of its dependencies have a new version
             ("admin 1.0.1", 0),
             ("web 1.0.1", 0),
         ];
