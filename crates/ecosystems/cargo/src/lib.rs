@@ -2,17 +2,20 @@ use std::path::Path;
 
 use anyhow::Result;
 use polymo_release::{
-    Release, SemanticVersions, ValidationIssue, VersionScheme, interfaces::Releaser,
+    Release, SemanticVersions, ValidationIssue, VersionScheme,
+    interfaces::{Releaser, Target},
 };
 use polymo_workspace::{Ecosystem, EcosystemId, Project, Version};
 
 mod manifest;
 mod metadata;
+mod registry;
 
 static ID: EcosystemId = EcosystemId::new("cargo");
 
 pub struct Cargo;
 
+/// Publishes to crates.io.
 pub struct CargoReleaser;
 
 impl Ecosystem for Cargo {
@@ -37,6 +40,14 @@ impl Releaser for CargoReleaser {
 
     fn version_scheme(&self) -> &dyn VersionScheme {
         &SemanticVersions
+    }
+
+    fn registry(&self) -> Option<&dyn Target> {
+        Some(&registry::CratesIo)
+    }
+
+    fn visibility_help(&self) -> Option<&'static str> {
+        Some("Set `publish` to true or false in its Cargo.toml.")
     }
 
     fn validate_release(&self, root: &Path, release: &Release) -> Result<Vec<ValidationIssue>> {
