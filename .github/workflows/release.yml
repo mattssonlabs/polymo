@@ -46,7 +46,7 @@ jobs:
         run: '"target/$TARGET/release/polymo" --version'
       - if: matrix.cross
         run: file "target/$TARGET/release/polymo" && codesign --verify --verbose "target/$TARGET/release/polymo"
-      - name: Check that its version is the tag's
+      - name: Verify that its version is the tag's
         if: github.ref_type == 'tag' && !matrix.cross
         run: test "$("target/$TARGET/release/polymo" --version)" = "polymo ${GITHUB_REF_NAME#v}"
       - run: tar -czf "polymo-$TARGET.tar.gz" -C "target/$TARGET/release" polymo

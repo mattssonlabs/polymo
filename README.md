@@ -19,6 +19,8 @@ polymo = "https://github.com/mattssonlabs/polymo/releases/download/v0.0.0/proto-
 
 Polymo runs each language's own tools, so those need to be installed too.
 
+Version 0.0.0 is older than what this page describes, and some commands and settings have other names there. Use [its own README](https://github.com/mattssonlabs/polymo/blob/v0.0.0/README.md) with it.
+
 ## Polymo Release
 
 Turns notes about changes into new versions, changelogs, tags and published packages. It works the same for JavaScript and TypeScript (pnpm), Rust (Cargo), Go, and Python (uv), and it finds the projects by itself.
