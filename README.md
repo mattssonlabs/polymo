@@ -99,6 +99,21 @@ rules = ["changes-have-notes", { command = ["python3", "tools/my_rule.py"] }]
 
 Polymo starts the script for each question, with JSON on its standard input like `{ "protocol": 1, "method": "findProjects" }`, and reads the answer as JSON. The questions are described in [ecosystem.rs](crates/integrations/scripts/src/ecosystem.rs) and [rule.rs](crates/integrations/scripts/src/rule.rs), and [scripts.rs](crates/cli/tests/scripts.rs) has a small example of both.
 
+## See the projects
+
+`polymo graph` shows every project it finds, with its dependencies in the repo:
+
+```
+cargo:api     depends on cargo:prices
+cargo:prices
+node:ui
+node:web      depends on cargo:prices, node:ui
+```
+
+Releases follow the same dependencies. A version that's installed from a registry isn't one of them, and neither is a project that only tests need. In a `package.json`, `devDependencies` do count, because bundlers can include them.
+
+`polymo graph --format mermaid` writes it as a [Mermaid](https://mermaid.js.org) diagram, which GitHub shows as a picture in Markdown.
+
 ## How it's built
 
 | Folder | What's in it |
