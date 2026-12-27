@@ -2,7 +2,6 @@ use std::cmp::Ordering;
 
 use anyhow::{Result, bail};
 use polymo_workspace::Version;
-use semver::Prerelease;
 use serde::{Deserialize, Serialize};
 
 /// How big a change is for the users, from smallest to biggest.
@@ -49,26 +48,28 @@ pub struct SemanticVersions;
 
 impl VersionScheme for SemanticVersions {
     fn next(&self, version: &Version, bump: Bump) -> Result<Version> {
-        let current = semver::Version::parse(version.as_str())?;
-        let semver::Version { major, minor, patch, .. } = current;
-        // 2.0.0-beta.1 comes before 2.0.0, so the next major after it is 2.0.0 and not 3.0.0
-        let is_prerelease = !current.pre.is_empty();
-        let next = match bump {
-            Bump::Major if is_prerelease && minor == 0 && patch == 0 => {
-                semver::Version::new(major, 0, 0)
-            }
-            Bump::Major => semver::Version::new(major + 1, 0, 0),
-            Bump::Minor if is_prerelease && patch == 0 => semver::Version::new(major, minor, 0),
-            Bump::Minor => semver::Version::new(major, minor + 1, 0),
-            Bump::Patch if is_prerelease => semver::Version { pre: Prerelease::EMPTY, ..current },
-            Bump::Patch => semver::Version::new(major, minor, patch + 1),
-        };
-        Ok(next.to_string().into())
+        let semver::Version { major, minor, patch, pre, .. } =
+            semver::Version::parse(version.as_str())?;
+        let [major, minor, patch] = increase([major, minor, patch], !pre.is_empty(), bump);
+        Ok(semver::Version::new(major, minor, patch).to_string().into())
     }
 
     fn compare(&self, a: &Version, b: &Version) -> Ordering {
         let parse = |version: &Version| semver::Version::parse(version.as_str()).ok();
         parse(a).cmp(&parse(b))
+    }
+}
+
+/// Counts up the three parts of a version. 2.0.0-beta.1 comes before 2.0.0, so the next major after
+/// it is 2.0.0 and not 3.0.0.
+pub fn increase([major, minor, patch]: [u64; 3], is_prerelease: bool, bump: Bump) -> [u64; 3] {
+    match bump {
+        Bump::Major if is_prerelease && minor == 0 && patch == 0 => [major, 0, 0],
+        Bump::Major => [major + 1, 0, 0],
+        Bump::Minor if is_prerelease && patch == 0 => [major, minor, 0],
+        Bump::Minor => [major, minor + 1, 0],
+        Bump::Patch if is_prerelease => [major, minor, patch],
+        Bump::Patch => [major, minor, patch + 1],
     }
 }
 

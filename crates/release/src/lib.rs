@@ -21,4 +21,4 @@ pub use publish::{Outcome, Published};
 pub use release::{Release, ReleaseNote};
 pub use tool::{Config, PullRequestUpdate, ReleaseTool};
 pub use validation::{ValidationError, ValidationIssue};
-pub use versions::{Bump, SemanticVersions, VersionScheme};
+pub use versions::{Bump, SemanticVersions, VersionScheme, increase};
