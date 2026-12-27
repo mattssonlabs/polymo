@@ -1,0 +1,52 @@
+//! What pull requests have to follow.
+
+mod support;
+
+use support::Repo;
+
+#[test]
+fn a_changed_project_needs_a_note() {
+    let repo = Repo::new();
+    repo.git("switch -q -c feature");
+    repo.write("apps/api/src/main.test.rs", "");
+    repo.commit();
+    repo.polymo_passes("release check");
+
+    repo.write("apps/api/src/main.rs", "fn main() {}\n");
+    repo.write("packages/itoa/src/lib.rs", "pub fn b() {}\n");
+    repo.commit();
+    let output = repo.polymo_fails("release check", "api changed, but no note");
+    assert!(output.contains("itoa changed, but no note"), "{output}");
+
+    repo.note("one", "api: none\nitoa: patch", "");
+    repo.polymo_fails("release check", "api changed, but no note");
+    repo.note("one", "api: patch\nitoa: patch", "");
+    repo.polymo_passes("release check");
+
+    // The pull request that releases everything has no notes left
+    repo.commit();
+    repo.git("push -q origin HEAD:main");
+    repo.git("switch -q -C main");
+    repo.git("switch -q -c release");
+    repo.polymo_passes("release version");
+    repo.commit();
+    repo.polymo_passes("release check");
+}
+
+#[test]
+fn a_note_lists_the_projects_that_use_a_package() {
+    let repo = Repo::new();
+    repo.git("switch -q -c feature");
+    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.polymo_fails("release check", "one.md doesn't list api");
+    repo.note("one", "prices: minor\napi: none", "Prices in SEK");
+    repo.polymo_passes("release check");
+}
+
+#[test]
+fn an_app_can_be_kept_from_using_the_code_of_a_library() {
+    let repo = Repo::new();
+    repo.write("polymo.toml", "release.rules = [\"published-code-is-installed\"]\n");
+    repo.replace("apps/api/Cargo.toml", "\"1.0\"", "{ path = \"../../packages/itoa\" }");
+    repo.polymo_fails("release check", "api uses the code of itoa in this repo.");
+}

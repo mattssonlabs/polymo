@@ -29,6 +29,7 @@ Only the projects in the list get the text. A project that uses a changed one in
 | Command | What it does |
 | --- | --- |
 | `polymo release add` | Adds a note |
+| `polymo release check` | Fails if a pull request changes a project without a note |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 
@@ -38,7 +39,9 @@ Everything has a default. To change something, add a `polymo.toml` to the root o
 
 ```toml
 [release]
+main-branch = "main"
 hold-back = ["admin"]
+rules = ["changes-have-notes", "notes-list-users", "published-code-is-installed"]
 ```
 
 ## How it's built
@@ -48,7 +51,7 @@ hold-back = ["admin"]
 | [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
 | [`crates/release`](crates/release) | Polymo Release. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | The note format |
+| [`crates/integrations`](crates/integrations) | Git and the note format |
 | [`crates/support`](crates/support) | What several of those need, like running programs |
 | [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages there are |
 

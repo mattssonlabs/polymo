@@ -18,6 +18,12 @@ pub enum Command {
         #[arg(short, long)]
         message: String,
     },
+    /// Checks the notes of a pull request
+    Check {
+        /// What to compare with, instead of the main branch
+        #[arg(long)]
+        since: Option<String>,
+    },
     /// Shows what the waiting notes will release
     Status,
     /// Writes the new versions and changelogs
@@ -45,6 +51,7 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
             let changes = changes.iter().map(parse).collect::<Result<Vec<_>>>()?;
             println!("{}", config.notes.add(&workspace, &changes, message.trim())?);
         }
+        Command::Check { since } => Problems::check(tool.check(since.as_deref())?)?,
         Command::Status => {
             let Plan { releases, problems, .. } = tool.plan()?;
             Problems::check(problems)?;

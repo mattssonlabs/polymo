@@ -8,7 +8,12 @@ use std::{
 use anyhow::{Context, Result, bail};
 use polymo_cargo::Cargo;
 use polymo_changesets::Changesets;
-use polymo_release::{ByType, Config, interfaces::ReleaseEcosystem};
+use polymo_git::Git;
+use polymo_release::{
+    ByType, Config,
+    interfaces::{ReleaseEcosystem, Rule},
+    rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
+};
 use polymo_workspace::{Ecosystem, Workspace};
 use serde::Deserialize;
 
@@ -33,7 +38,19 @@ enum BuiltInEcosystem {
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 struct ReleaseSettings {
     notes: String,
+    rules: Vec<BuiltInRule>,
+    /// Files that can never go live.
+    ignore: Vec<String>,
     hold_back: Vec<String>,
+    main_branch: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum BuiltInRule {
+    ChangesHaveNotes,
+    NotesListUsers,
+    PublishedCodeIsInstalled,
 }
 
 impl Default for File {
@@ -45,7 +62,13 @@ impl Default for File {
 
 impl Default for ReleaseSettings {
     fn default() -> Self {
-        Self { notes: Changesets::default().folder, hold_back: vec![] }
+        Self {
+            notes: Changesets::default().folder,
+            rules: vec![BuiltInRule::ChangesHaveNotes, BuiltInRule::NotesListUsers],
+            ignore: vec!["**/*.test.*".into()],
+            hold_back: vec![],
+            main_branch: "main".into(),
+        }
     }
 }
 
@@ -83,13 +106,24 @@ pub fn load(folder: &Path) -> Result<Setup> {
             BuiltInEcosystem::Cargo => Box::new(Cargo),
         });
     }
+    let mut rules: Vec<Box<dyn Rule>> = vec![];
+    for rule in release.rules {
+        rules.push(match rule {
+            BuiltInRule::ChangesHaveNotes => Box::new(ChangesHaveNotes::new(&release.ignore)?),
+            BuiltInRule::NotesListUsers => Box::new(NotesListUsers),
+            BuiltInRule::PublishedCodeIsInstalled => Box::new(PublishedCodeIsInstalled),
+        });
+    }
     Ok(Setup {
         root: root.into(),
         release: Config {
             ecosystems: all,
             notes: Box::new(Changesets { folder: release.notes }),
+            rules,
+            repository: Box::new(Git { root: root.into() }),
             format: Box::new(ByType),
             hold_back: release.hold_back,
+            main_branch: release.main_branch,
         },
     })
 }

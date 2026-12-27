@@ -4,6 +4,7 @@
 //! [`interfaces`]. This crate doesn't depend on any crate that implements them.
 
 pub mod interfaces;
+pub mod rules;
 
 mod changelog;
 mod ledger;
