@@ -12,6 +12,7 @@ mod ledger;
 mod model;
 mod plan;
 mod publish;
+mod text;
 mod tool;
 mod versions;
 

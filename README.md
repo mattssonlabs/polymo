@@ -32,7 +32,12 @@ Only the projects in the list get the text. A project that uses a changed one in
 | `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes. Also fails if a project doesn't say whether it's published |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
+| `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
 | `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
+
+### Before merging the release pull request
+
+Make sure it's up to date with the main branch. If something else was merged after `polymo release pull-request` last ran, that change goes out with the release, but its note only shows up in the next one. Most Git hosts have a setting that requires a branch to be up to date before it's merged.
 
 ### Which projects are published
 
@@ -66,15 +71,15 @@ rules = ["changes-have-notes", "notes-list-users", "published-code-is-installed"
 | [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
 | [`crates/release`](crates/release) | Polymo Release. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git and the note format |
+| [`crates/integrations`](crates/integrations) | Git, GitHub and the note format |
 | [`crates/support`](crates/support) | What several of those need, like running programs |
-| [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages and registries there are |
+| [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages, registries and hosts there are |
 
 The parts can't reach around the interfaces, because they're separate crates that don't depend on each other.
 
 ## Work on it
 
-The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io.
+The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io and GitHub.
 
 ```sh
 cargo test --workspace

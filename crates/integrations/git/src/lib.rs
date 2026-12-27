@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use polymo_release::interfaces::Repository;
 use polymo_support::{CommandError, Run};
 
@@ -66,5 +66,32 @@ impl Repository for Git {
     fn push_ref(&self, name: &str, commit: &str) -> Result<()> {
         self.run(&["push", &self.remote, &format!("{commit}:{name}")])?;
         Ok(())
+    }
+
+    fn push_branch(
+        &self,
+        branch: &str,
+        message: &str,
+        change: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<()> {
+        if self.has_uncommitted_changes()? {
+            bail!("There are uncommitted changes. Commit or remove them first.");
+        }
+        let start = self.current_commit()?;
+        let current = self.run(&["symbolic-ref", "--quiet", "--short", "HEAD"]).ok();
+        self.run(&["switch", "--force-create", branch])?;
+        let result = change().and_then(|()| {
+            self.run(&["add", "--all"])?;
+            self.run(&["commit", "--message", message])?;
+            self.run(&["push", "--force", &self.remote, &format!("HEAD:refs/heads/{branch}")])
+        });
+        // Also removes new files that a failure left behind
+        self.run(&["add", "--all"])?;
+        self.run(&["reset", "--hard"])?;
+        match &current {
+            Some(current) => self.run(&["switch", current])?,
+            None => self.run(&["switch", "--detach", &start])?,
+        };
+        result.map(drop)
     }
 }

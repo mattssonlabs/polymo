@@ -1,4 +1,4 @@
-//! Stands in for crates.io, so that tests never publish anything.
+//! Stands in for crates.io and GitHub, so that tests never publish anything.
 
 use std::{
     collections::BTreeMap,
@@ -27,6 +27,8 @@ struct State {
     uploads: Vec<String>,
     /// What goes wrong for the next upload that starts with this text.
     failures: Vec<(String, Failure)>,
+    /// What GitHub was asked to change.
+    changes: Vec<(String, Value)>,
 }
 
 #[derive(Clone)]
@@ -68,6 +70,10 @@ impl Server {
         self.state.lock().unwrap().uploads.clone()
     }
 
+    pub fn changes(&self) -> Vec<(String, Value)> {
+        self.state.lock().unwrap().changes.clone()
+    }
+
     fn answer(&self, request: &mut Request) -> Answer {
         let mut body = vec![];
         request.as_reader().read_to_end(&mut body).unwrap();
@@ -77,6 +83,11 @@ impl Server {
         match (parts[0], is_read) {
             ("cargo", true) => self.read_cargo(&parts[1..]),
             ("cargo", false) => self.upload_cargo(&body),
+            ("repos", true) => self.read_github(&parts[3..].join("/")),
+            ("repos", false) => {
+                let change = format!("{} {}", request.method(), parts[3..].join("/"));
+                self.change_github(change, &body)
+            }
             _ => (404, vec![]),
         }
     }
@@ -144,6 +155,27 @@ impl Server {
         let (name, version) =
             (manifest["name"].as_str().unwrap(), manifest["vers"].as_str().unwrap());
         self.upload(format!("cargo {name} {version}"), read_part(&rest).0)
+    }
+
+    fn read_github(&self, path: &str) -> Answer {
+        let state = self.state.lock().unwrap();
+        let created = |change: &str| {
+            let found = state.changes.iter().filter(|(name, _)| name == change);
+            found.map(|(_, body)| body.clone()).collect::<Vec<_>>()
+        };
+        match path {
+            "pulls" => json_answer(200, &json!(created("POST pulls"))),
+            _ => (404, vec![]),
+        }
+    }
+
+    fn change_github(&self, change: String, body: &[u8]) -> Answer {
+        let mut body: Value = serde_json::from_slice(body).unwrap();
+        body["id"] = json!(3);
+        body["number"] = json!(7);
+        body["html_url"] = json!("https://github.example/pull/7");
+        self.state.lock().unwrap().changes.push((change, body.clone()));
+        json_answer(200, &body)
     }
 }
 

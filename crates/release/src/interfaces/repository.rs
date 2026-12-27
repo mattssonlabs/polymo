@@ -19,4 +19,13 @@ pub trait Repository {
     fn has_ref(&self, name: &str) -> Result<bool>;
 
     fn push_ref(&self, name: &str, commit: &str) -> Result<()>;
+
+    /// Runs `change` on a branch that starts from the current commit, and replaces that branch on
+    /// the server.
+    fn push_branch(
+        &self,
+        branch: &str,
+        message: &str,
+        change: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<()>;
 }

@@ -1,5 +1,5 @@
-//! Reads `polymo.toml`. This is the only place that knows which languages and registries there
-//! are.
+//! Reads `polymo.toml`. This is the only place that knows which languages, registries and hosts
+//! there are.
 
 use std::{
     fs,
@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use polymo_cargo::Cargo;
 use polymo_changesets::Changesets;
 use polymo_git::Git;
+use polymo_github::GitHub;
 use polymo_release::{
     ByType, Config,
     interfaces::{ReleaseEcosystem, Rule, Target},
@@ -46,6 +47,7 @@ struct ReleaseSettings {
     ignore: Vec<String>,
     hold_back: Vec<String>,
     main_branch: String,
+    release_branch: String,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +80,7 @@ impl Default for ReleaseSettings {
             ignore: vec!["**/*.test.*".into()],
             hold_back: vec![],
             main_branch: "main".into(),
+            release_branch: "polymo/release".into(),
         }
     }
 }
@@ -137,9 +140,11 @@ pub fn load(folder: &Path) -> Result<Setup> {
             rules,
             targets: targets.collect(),
             repository: Box::new(Git { root: root.into(), remote: "origin".into() }),
+            forge: Some(Box::new(GitHub::default())),
             format: Box::new(ByType),
             hold_back: release.hold_back,
             main_branch: release.main_branch,
+            release_branch: release.release_branch,
         },
     })
 }

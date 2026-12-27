@@ -26,12 +26,14 @@ tempfile = "3.27.0"
 tiny_http = "0.12.0"
 toml = "1.2.3"
 toml_edit = "0.25.22"
+ureq = { version = "3.6.1", features = ["json", "platform-verifier"] }
 
 polymo-workspace = { path = "crates/workspace" }
 polymo-release = { path = "crates/release" }
 polymo-support = { path = "crates/support" }
 polymo-cargo = { path = "crates/ecosystems/cargo" }
 polymo-git = { path = "crates/integrations/git" }
+polymo-github = { path = "crates/integrations/github" }
 polymo-changesets = { path = "crates/integrations/changesets" }
 
 [workspace.lints.clippy]

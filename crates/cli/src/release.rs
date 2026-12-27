@@ -32,6 +32,8 @@ pub enum Command {
     },
     /// Writes the new versions and changelogs
     Version,
+    /// Creates or updates the pull request that releases everything
+    PullRequest,
     /// Publishes what isn't published yet
     Publish {
         /// Only shows what's missing
@@ -90,6 +92,10 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
             }
         }
         Command::Version => print(&tool.version()?, &workspace),
+        Command::PullRequest => match tool.save_pull_request()? {
+            Some(url) => println!("{url}"),
+            None => println!("Nothing is waiting for a release."),
+        },
         Command::Publish { dry_run } => {
             if !tool.publish(*dry_run, &mut print_result)? && !dry_run {
                 eprintln!("The release isn't complete. Run this again to continue it.");

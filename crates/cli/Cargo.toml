@@ -11,6 +11,7 @@ clap.workspace = true
 polymo-cargo.workspace = true
 polymo-changesets.workspace = true
 polymo-git.workspace = true
+polymo-github.workspace = true
 polymo-release.workspace = true
 polymo-workspace.workspace = true
 serde.workspace = true

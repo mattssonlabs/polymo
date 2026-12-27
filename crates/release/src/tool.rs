@@ -10,11 +10,13 @@ use crate::{
     Format, LEDGER_FILE, Note, Outcome, Plan, Problem, Problems, Published, Release,
     changelog::update_changelog,
     interfaces::{
-        NoteStore, PullRequestChange, ReleaseEcosystem, Repository, Rule, Target, TargetContext,
+        Forge, NoteStore, PullRequest, PullRequestChange, ReleaseEcosystem, Repository, Rule,
+        Target, TargetContext,
     },
     ledger::Ledger,
     plan::PlanInput,
     publish::{PublishInput, publish},
+    text::describe_releases,
 };
 
 /// Everything Polymo Release depends on, which the caller chooses.
@@ -26,11 +28,14 @@ pub struct Config {
     /// Where every release goes after its ecosystem's registry, in this order.
     pub targets: Vec<Box<dyn Target>>,
     pub repository: Box<dyn Repository>,
+    pub forge: Option<Box<dyn Forge>>,
     pub format: Box<dyn Format>,
     /// Projects that aren't released for now. Their notes wait.
     pub hold_back: Vec<String>,
     /// The branch that releases are made from.
     pub main_branch: String,
+    /// The branch of the pull request that collects what will be released.
+    pub release_branch: String,
 }
 
 /// What the command line runs, and what other tools can build on.
@@ -180,6 +185,31 @@ impl<'a> ReleaseTool<'a> {
             ledger.save(root)?;
         }
         self.config.notes.remove(self.workspace, notes)
+    }
+
+    /// Creates or updates the pull request that releases everything when it's merged. Returns its
+    /// URL, or nothing if there's nothing to release.
+    pub fn save_pull_request(&self) -> Result<Option<String>> {
+        let Config { repository, release_branch, main_branch, format, .. } = self.config;
+        let forge = self.forge()?;
+        let Plan { releases, notes, problems } = self.plan()?;
+        Problems::check(problems)?;
+        if releases.is_empty() {
+            forge.close_pull_request(release_branch)?;
+            return Ok(None);
+        }
+        repository.push_branch(release_branch, "Release", &mut || self.write(&releases, &notes))?;
+        let url = forge.save_pull_request(&PullRequest {
+            branch: release_branch,
+            base: main_branch,
+            title: "Release",
+            body: &describe_releases(&releases, self.workspace, format.as_ref()),
+        })?;
+        Ok(Some(url))
+    }
+
+    fn forge(&self) -> Result<&dyn Forge> {
+        self.config.forge.as_deref().context("The config has no forge, like GitHub.")
     }
 
     /// Whether the current commit is the one that wrote the latest versions.
