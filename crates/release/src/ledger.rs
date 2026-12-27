@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::{Bump, Release, ReleaseNote};
 
 /// The last release of every project. It's committed, so it shows what a release was meant to
-/// include, no matter how much of it was published.
+/// include, no matter how much of it was published. It also holds the version of projects whose
+/// language has no place for one, like Go.
 pub const LEDGER_FILE: &str = ".polymo/releases.json";
 
 /// By the text of the `ProjectId`.

@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use anyhow::{Result, bail};
 use polymo_workspace::Version;
 use semver::Prerelease;
@@ -37,6 +39,9 @@ impl Bump {
 pub trait VersionScheme {
     /// Fails when the version can't be increased.
     fn next(&self, version: &Version, bump: Bump) -> Result<Version>;
+
+    /// Versions that can't be read come first.
+    fn compare(&self, a: &Version, b: &Version) -> Ordering;
 }
 
 /// <https://semver.org>
@@ -59,6 +64,11 @@ impl VersionScheme for SemanticVersions {
             Bump::Patch => semver::Version::new(major, minor, patch + 1),
         };
         Ok(next.to_string().into())
+    }
+
+    fn compare(&self, a: &Version, b: &Version) -> Ordering {
+        let parse = |version: &Version| semver::Version::parse(version.as_str()).ok();
+        parse(a).cmp(&parse(b))
     }
 }
 

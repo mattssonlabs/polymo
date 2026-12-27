@@ -18,14 +18,14 @@ fn keeps_one_pull_request_up_to_date() {
     let output = repo.polymo_passes("release pull-request");
     assert_eq!(output, "Nothing is waiting for a release.\n");
 
-    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.note("one", "greeting: minor", "A warmer greeting");
     repo.commit();
     assert_eq!(repo.polymo_passes("release pull-request"), "https://github.example/pull/7\n");
     // The local branch and files stay as they were
     assert_eq!(repo.git("branch --show-current"), "main\n");
-    assert!(repo.read(".changeset/one.md").contains("Prices in SEK"));
-    assert!(!repo.root().join("packages/prices/CHANGELOG.md").exists());
-    let changelog = repo.git("show polymo/release:packages/prices/CHANGELOG.md");
+    assert!(repo.read(".changeset/one.md").contains("A warmer greeting"));
+    assert!(!repo.root().join("packages/greeting/CHANGELOG.md").exists());
+    let changelog = repo.git("show polymo/release:packages/greeting/CHANGELOG.md");
     assert!(changelog.contains("## 1.1.0"), "{changelog}");
 
     repo.note("two", "ms: patch", "Fixed");
@@ -36,7 +36,9 @@ fn keeps_one_pull_request_up_to_date() {
     let (change, body) = &changes[1];
     assert_eq!(change, "PATCH pulls/7");
     let text = body["body"].as_str().unwrap();
-    assert!(text.contains("### `cargo:prices` 1.1.0\n\n#### Minor Changes\n\n- Prices in SEK\n"));
+    assert!(
+        text.contains("### `go:greeting` 1.1.0\n\n#### Minor Changes\n\n- A warmer greeting\n")
+    );
     assert!(text.contains("### `node:ms` 2.1.4"), "{text}");
 }
 
@@ -70,7 +72,7 @@ fn keeps_one_comment_up_to_date() {
 fn creates_a_release_page_once() {
     let (repo, server) = prepare();
     repo.write("polymo.toml", "release.targets = [\"git-tag\", \"github-release\"]\n");
-    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.note("one", "greeting: minor", "A warmer greeting");
     repo.commit();
     repo.polymo_passes("release version");
     repo.commit();
@@ -78,9 +80,9 @@ fn creates_a_release_page_once() {
     repo.polymo_passes("release publish");
     let changes = server.changes();
     assert_eq!(changes.len(), 2);
-    assert_eq!(changes[0].1["tag_name"], "cargo/prices@1.1.0");
-    assert_eq!(changes[0].1["body"], "### Minor Changes\n\n- Prices in SEK");
-    assert_eq!(changes[1].1["tag_name"], "cargo/api@1.0.1");
+    assert_eq!(changes[0].1["tag_name"], "packages/greeting/v1.1.0");
+    assert_eq!(changes[0].1["body"], "### Minor Changes\n\n- A warmer greeting");
+    assert_eq!(changes[1].1["tag_name"], "apps/worker/v1.0.1");
 }
 
 #[test]
@@ -88,7 +90,7 @@ fn stops_when_the_token_is_not_allowed_to_see_the_repo() {
     let (mut repo, server) = prepare();
     repo.set_env("GITHUB_REPOSITORY", "example/hidden");
     repo.write("polymo.toml", "release.targets = [\"git-tag\", \"github-release\"]\n");
-    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.note("one", "greeting: minor", "A warmer greeting");
     repo.commit();
     repo.polymo_passes("release version");
     repo.commit();
