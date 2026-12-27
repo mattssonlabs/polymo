@@ -1,0 +1,13 @@
+[package]
+name = "polymo-dependencies"
+version = "0.0.0"
+description = "A generic dependency graph with topological sorting and cycle detection"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+petgraph.workspace = true
+
+[lints]
+workspace = true
