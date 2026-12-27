@@ -1,8 +1,35 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use polymo_workspace::Version;
 use semver::Prerelease;
 
-use crate::Bump;
+/// How big a change is for the users, from smallest to biggest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Bump {
+    Patch,
+    Minor,
+    Major,
+}
+
+impl Bump {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Patch => "patch",
+            Self::Minor => "minor",
+            Self::Major => "major",
+        }
+    }
+
+    /// Reads a type in a note, where `none` means that nobody will notice the change.
+    pub fn parse(name: &str) -> Result<Option<Self>> {
+        match name {
+            "none" => Ok(None),
+            "patch" => Ok(Some(Self::Patch)),
+            "minor" => Ok(Some(Self::Minor)),
+            "major" => Ok(Some(Self::Major)),
+            _ => bail!("{name} should be major, minor, patch or none."),
+        }
+    }
+}
 
 /// How an ecosystem writes and counts versions.
 pub trait VersionScheme {
