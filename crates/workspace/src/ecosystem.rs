@@ -9,7 +9,8 @@ use crate::{Project, Version};
 pub trait Ecosystem: Send + Sync {
     fn id(&self) -> &EcosystemId;
 
-    /// Empty when the repo doesn't use this ecosystem.
+    /// With the dependencies that their manifests list. Empty when the repo doesn't use this
+    /// ecosystem.
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>>;
 
     fn validate_version(&self, version: &Version) -> Result<()>;
