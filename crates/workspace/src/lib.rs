@@ -7,5 +7,5 @@ mod workspace;
 
 pub use dependencies::{DeclaredDependencies, Dependency, DependencySource};
 pub use ecosystem::{Ecosystem, EcosystemId};
-pub use project::{Project, ProjectId, ProjectName, Version, Visibility};
+pub use project::{Project, ProjectId, Version, Visibility};
 pub use workspace::{Workspace, find_project};

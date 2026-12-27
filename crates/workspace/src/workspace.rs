@@ -15,9 +15,8 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
     let find = |matches: &dyn Fn(&Project) -> bool| -> Vec<&Project> {
         projects.iter().filter(|project| matches(project)).collect()
     };
-    let mut found = find(&|project| {
-        project.name.as_str() == reference || project.id().to_string() == reference
-    });
+    let mut found =
+        find(&|project| project.name == reference || project.id().to_string() == reference);
     if found.is_empty() {
         found = find(&|project| project.path == reference);
     }
@@ -178,7 +177,7 @@ impl Workspace {
     /// The shortest name that `get` finds this project by.
     pub fn name_of(&self, project: &Project) -> String {
         let same = self.projects.iter().filter(|other| other.name == project.name);
-        if same.count() > 1 { project.id().to_string() } else { project.name.to_string() }
+        if same.count() > 1 { project.id().to_string() } else { project.name.clone() }
     }
 
     /// Where a project's folder is on this computer.
