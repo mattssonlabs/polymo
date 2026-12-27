@@ -1,9 +1,12 @@
 name: Release
 
 # Builds Polymo for every platform, and puts the result on a GitHub release for the tag.
+# A pull request that changes how that works only builds.
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml, proto-plugin.toml]
 
 permissions:
   contents: read
@@ -30,7 +33,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
       - run: cargo test --workspace --locked --target "$TARGET"
       - run: cargo build --package polymo --release --locked --target "$TARGET"
-      - name: Check that it starts, and that its version is the tag's
+      - run: '"target/$TARGET/release/polymo" --version'
+      - name: Check that its version is the tag's
+        if: github.ref_type == 'tag'
         run: test "$("target/$TARGET/release/polymo" --version)" = "polymo ${GITHUB_REF_NAME#v}"
       - run: tar -czf "polymo-$TARGET.tar.gz" -C "target/$TARGET/release" polymo
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -40,6 +45,7 @@ jobs:
 
   release:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -51,11 +57,14 @@ jobs:
           path: dist
           merge-multiple: true
       - run: cp proto-plugin.toml dist && cd dist && sha256sum -- *.tar.gz > checksums.txt
+      # The release is already there if the tag was made with it, on GitHub's page for a new release.
       # Without `--latest=false` and `--prerelease`, GitHub shows early builds as ready to use.
       - run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --prerelease --latest=false \
-            --title "Polymo ${GITHUB_REF_NAME#v}" \
-            --notes "An early build, for trying Polymo out. Anything can change in the next one."
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+              --title "Polymo ${GITHUB_REF_NAME#v}" \
+              --notes "An early build, for trying Polymo out. Anything can change in the next one."
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
