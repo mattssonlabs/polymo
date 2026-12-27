@@ -1,0 +1,101 @@
+name: Release
+
+# Builds Polymo for every platform, and puts the result on a GitHub release for the tag.
+# A pull request that changes how that works only builds.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml, proto-plugin.toml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl, so that it runs on every Linux distribution.
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          # Built on Intel, because jobs for GitHub's ARM Macs often wait until they're cancelled.
+          # So this build isn't tested, only checked for the signature that macOS needs to start it.
+          - { target: aarch64-apple-darwin, runner: macos-26-intel, cross: true }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The tests run every ecosystem's own tools. Not every runner has Go.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: npm install --global pnpm@12.30.1 && pipx install uv
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - if: ${{ !matrix.cross }}
+        run: cargo test --workspace --locked --target "$TARGET"
+      - run: cargo build --package polymo --release --locked --target "$TARGET"
+      - if: ${{ !matrix.cross }}
+        run: '"target/$TARGET/release/polymo" --version'
+      - if: matrix.cross
+        run: file "target/$TARGET/release/polymo" && codesign --verify --verbose "target/$TARGET/release/polymo"
+      - name: Verify that its version is the tag's
+        if: github.ref_type == 'tag' && !matrix.cross
+        run: test "$("target/$TARGET/release/polymo" --version)" = "polymo ${GITHUB_REF_NAME#v}"
+      - run: tar -czf "polymo-$TARGET.tar.gz" -C "target/$TARGET/release" polymo
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: polymo-${{ matrix.target }}
+          path: polymo-${{ matrix.target }}.tar.gz
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cp proto-plugin.toml dist && cd dist && sha256sum -- *.tar.gz > checksums.txt
+      # The release is already there if the tag was made with it, on GitHub's page for a new release.
+      # Without `--latest=false` and `--prerelease`, GitHub shows early builds as ready to use.
+      - run: |
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+              --title "Polymo ${GITHUB_REF_NAME#v}" \
+              --notes "An early build, for trying Polymo out. Anything can change in the next one."
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Installs what was just released, the way the README says.
+  install:
+    needs: release
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsSL https://moonrepo.dev/install/proto.sh | bash -s -- 0.65.2 --yes --no-profile
+      - run: |
+          cat > .prototools <<EOF
+          polymo = "${GITHUB_REF_NAME#v}"
+
+          [plugins.tools]
+          polymo = "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/proto-plugin.toml"
+          EOF
+          ~/.proto/bin/proto install polymo
+          test "$(~/.proto/bin/proto run polymo -- --version)" = "polymo ${GITHUB_REF_NAME#v}"
