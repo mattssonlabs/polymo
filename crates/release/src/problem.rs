@@ -26,19 +26,13 @@ impl fmt::Display for Problem {
 }
 
 #[derive(Debug)]
-pub struct Problems(pub Vec<Problem>);
+pub struct ValidationError(pub Vec<Problem>);
 
-impl Problems {
-    pub fn fail_if_any(problems: Vec<Problem>) -> Result<(), Self> {
-        if problems.is_empty() { Ok(()) } else { Err(Self(problems)) }
-    }
-}
-
-impl fmt::Display for Problems {
+impl fmt::Display for ValidationError {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         let lines: Vec<_> = self.0.iter().map(Problem::to_string).collect();
         write!(formatter, "{}", lines.join("\n"))
     }
 }
 
-impl Error for Problems {}
+impl Error for ValidationError {}
