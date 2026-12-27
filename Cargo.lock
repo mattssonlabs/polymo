@@ -410,6 +410,7 @@ dependencies = [
  "polymo-workspace",
  "relative-path",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
 ]

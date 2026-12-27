@@ -2,11 +2,15 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use polymo_release::interfaces::Repository;
-use polymo_support::Run;
+use polymo_support::{CommandError, Run};
 use relative_path::RelativePathBuf;
+
+/// What `git ls-remote --exit-code` answers, unlike when it can't reach the server.
+const NO_MATCHING_REFS: i32 = 2;
 
 pub struct Git {
     pub root: PathBuf,
+    pub remote: String,
 }
 
 impl Git {
@@ -36,5 +40,34 @@ impl Repository for Git {
         }
         let content = Run::new("git", &self.root).args(["show", &format!("{start}:{file}")]);
         Ok(Some(content.output()?))
+    }
+
+    fn has_uncommitted_changes(&self) -> Result<bool> {
+        Ok(!self.run(&["status", "--porcelain"])?.is_empty())
+    }
+
+    fn current_commit(&self) -> Result<String> {
+        self.run(&["rev-parse", "HEAD"])
+    }
+
+    fn last_commit_of(&self, file: &str) -> Result<Option<String>> {
+        // Without its first parent, a merge would point to a commit on the merged branch
+        let commit = self.run(&["log", "-1", "--first-parent", "-m", "--format=%H", "--", file])?;
+        Ok((!commit.is_empty()).then_some(commit))
+    }
+
+    fn has_ref(&self, name: &str) -> Result<bool> {
+        match self.run(&["ls-remote", "--exit-code", &self.remote, name]) {
+            Ok(_) => Ok(true),
+            Err(error) => match error.downcast_ref::<CommandError>() {
+                Some(failed) if failed.code == Some(NO_MATCHING_REFS) => Ok(false),
+                _ => Err(error),
+            },
+        }
+    }
+
+    fn push_ref(&self, name: &str, commit: &str) -> Result<()> {
+        self.run(&["push", &self.remote, &format!("{commit}:{name}")])?;
+        Ok(())
     }
 }

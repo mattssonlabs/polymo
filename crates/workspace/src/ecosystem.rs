@@ -2,6 +2,7 @@ use std::{borrow::Cow, path::Path};
 
 use anyhow::Result;
 use derive_more::{Display, From};
+use serde::Serialize;
 
 use crate::{Project, Version};
 
@@ -17,7 +18,7 @@ pub trait Ecosystem: Send + Sync {
 }
 
 /// Not a fixed list, because a repo can add its own.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, From)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, From, Serialize)]
 #[from(String, &'static str)]
 pub struct EcosystemId(Cow<'static, str>);
 

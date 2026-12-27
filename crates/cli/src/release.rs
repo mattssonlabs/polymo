@@ -2,7 +2,10 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use polymo_release::{Bump, Plan, ProjectBump, Release, ReleaseTool, ValidationError};
+use polymo_release::{
+    Bump, Outcome, Plan, ProjectBump, Published, Release, ReleaseTool, ValidationError,
+};
+use serde_json::json;
 
 use crate::config::Setup;
 
@@ -24,14 +27,34 @@ pub enum Command {
         since: Option<String>,
     },
     /// Shows what the waiting notes will release
-    Status,
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
     /// Writes the new versions and changelogs
     Version,
+    /// Publishes what isn't published yet
+    Publish {
+        /// Only shows what's missing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn print(releases: &[Release]) {
     for Release { project, version, bump, .. } in releases {
         println!("{} {version} ({})", project.id(), bump.name());
+    }
+}
+
+fn print_result(Published { release, target, outcome }: &Published) {
+    let line = format!("{} on {}", release.tag, target.id());
+    match outcome {
+        Outcome::There => {}
+        Outcome::Published => println!("{line}: published"),
+        Outcome::Missing => println!("{line}: missing"),
+        Outcome::Failed(error) => eprintln!("{line}: failed\n{error:#}"),
+        Outcome::Skipped { because } => println!("{line}: skipped, because {because}"),
     }
 }
 
@@ -54,11 +77,28 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
                 return Err(ValidationError { issues }.into());
             }
         }
-        Command::Status => {
+        Command::Status { json } => {
             let Plan { releases, .. } = tool.plan()?;
-            print(&releases);
+            if *json {
+                let waiting: Vec<_> = releases
+                    .iter()
+                    .map(
+                        |release| json!({ "project": release.project, "version": release.version }),
+                    )
+                    .collect();
+                // `publish` only runs on the commit of a release
+                println!("{}", json!({ "isRelease": tool.is_release()?, "waiting": waiting }));
+            } else {
+                print(&releases);
+            }
         }
         Command::Version => print(&tool.version()?),
+        Command::Publish { dry_run } => {
+            if !tool.publish(*dry_run, &mut print_result)? && !dry_run {
+                eprintln!("The release isn't complete. Run this again to continue it.");
+                return Ok(ExitCode::FAILURE);
+            }
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
