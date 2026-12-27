@@ -3,6 +3,7 @@ use std::{collections::BTreeSet, path::Path};
 use anyhow::Result;
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
+use serde::{Deserialize, Serialize};
 
 use crate::EcosystemId;
 
@@ -47,7 +48,7 @@ impl ProjectId {
 }
 
 /// Can't be compared with `<`, because languages have different rules for which one is newer.
-#[derive(Debug, Clone, PartialEq, Eq, Display, From)]
+#[derive(Debug, Clone, PartialEq, Eq, Display, From, Serialize, Deserialize)]
 #[from(String, &str)]
 pub struct Version(String);
 

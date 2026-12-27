@@ -1,0 +1,104 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail};
+use polymo_cargo::{Cargo, CargoReleaser};
+use polymo_changesets::Changesets;
+use polymo_release::{ByType, Config, interfaces::Releaser};
+use polymo_workspace::{Ecosystem, Workspace};
+use relative_path::RelativePathBuf;
+use serde::Deserialize;
+
+const FILE: &str = "polymo.toml";
+
+/// Everything has a default, so a repo only needs this file to change something.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
+struct File {
+    /// Built-in ones by name.
+    ecosystems: Vec<BuiltInEcosystem>,
+    release: ReleaseSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum BuiltInEcosystem {
+    Cargo,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
+struct ReleaseSettings {
+    notes: RelativePathBuf,
+    hold_back: Vec<String>,
+}
+
+impl Default for File {
+    fn default() -> Self {
+        use BuiltInEcosystem::Cargo;
+        Self { ecosystems: vec![Cargo], release: ReleaseSettings::default() }
+    }
+}
+
+impl Default for ReleaseSettings {
+    fn default() -> Self {
+        Self { notes: Changesets::default().folder, hold_back: vec![] }
+    }
+}
+
+pub struct Setup {
+    root: PathBuf,
+    ecosystems: Vec<Box<dyn Ecosystem>>,
+    pub release: Config,
+}
+
+impl Setup {
+    pub fn load_workspace(&self) -> Result<Workspace> {
+        let ecosystems: Vec<_> = self.ecosystems.iter().map(AsRef::as_ref).collect();
+        Workspace::load(self.root.clone(), &ecosystems, &BTreeMap::new())
+    }
+}
+
+/// What a language can do, for each part of Polymo.
+struct Language {
+    ecosystem: Box<dyn Ecosystem>,
+    releaser: Box<dyn Releaser>,
+}
+
+/// Finds the repo that a folder is in, and what's in its config.
+pub fn load(folder: &Path) -> Result<Setup> {
+    let is_root = |folder: &&Path| folder.join(FILE).exists() || folder.join(".git").exists();
+    let Some(root) = folder.ancestors().find(is_root) else {
+        bail!("There's no {FILE} or Git repository here.");
+    };
+    let file = root.join(FILE);
+    let file = if file.exists() {
+        toml::from_str(&fs::read_to_string(file)?).with_context(|| format!("Can't read {FILE}"))?
+    } else {
+        File::default()
+    };
+    let File { ecosystems, release } = file;
+    let languages = ecosystems.into_iter().map(|ecosystem| match ecosystem {
+        BuiltInEcosystem::Cargo => {
+            Language { ecosystem: Box::new(Cargo), releaser: Box::new(CargoReleaser) }
+        }
+    });
+    let (mut ecosystems, mut releasers) = (vec![], BTreeMap::new());
+    for Language { ecosystem, releaser } in languages {
+        releasers.insert(ecosystem.id().clone(), releaser);
+        ecosystems.push(ecosystem);
+    }
+    Ok(Setup {
+        root: root.into(),
+        ecosystems,
+        release: Config {
+            releasers,
+            notes: Box::new(Changesets { folder: release.notes }),
+            format: Box::new(ByType),
+            hold_back: release.hold_back,
+        },
+    })
+}

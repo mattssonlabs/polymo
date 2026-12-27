@@ -1,0 +1,7 @@
+[package]
+name = "itoa"
+version = "1.0.0"
+edition = "2024"
+description = "x"
+license = "MIT"
+publish = true

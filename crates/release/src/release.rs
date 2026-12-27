@@ -1,4 +1,5 @@
 use polymo_workspace::{Project, Version};
+use serde::{Deserialize, Serialize};
 
 use crate::Bump;
 
@@ -13,7 +14,7 @@ pub struct Release<'a> {
 }
 
 /// The part of a change that goes to one project.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseNote {
     pub bump: Bump,
     pub description: String,
