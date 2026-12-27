@@ -15,7 +15,6 @@ pub struct Project {
     /// `None` when its manifest doesn't say.
     pub visibility: Option<Visibility>,
     /// Only projects in this repo that its manifest lists, and not for tests alone.
-    /// [`crate::Workspace::dependencies_of`] also has the ones that no manifest lists.
     pub dependencies: Vec<ProjectId>,
 }
 
