@@ -8,7 +8,7 @@ use polymo_workspace::{EcosystemId, Project, ProjectId, Workspace};
 use thiserror::Error;
 
 use crate::{
-    Bump, Change, Problem, Problems, ProjectBump, Release, ReleaseNote, interfaces::Releaser,
+    Bump, Change, Problem, ProjectBump, Release, ReleaseNote, ValidationError, interfaces::Releaser,
 };
 
 #[derive(Debug)]
@@ -21,7 +21,7 @@ pub struct Plan<'a> {
 #[derive(Debug, Error)]
 #[error(transparent)]
 pub enum PlanError {
-    Invalid(#[from] Problems),
+    Invalid(#[from] ValidationError),
     Other(#[from] anyhow::Error),
 }
 
@@ -66,7 +66,9 @@ impl<'a> Plan<'a> {
             problems.extend(releaser.validate_release(&workspace.root, &release)?);
             releases.push(release);
         }
-        Problems::fail_if_any(problems)?;
+        if !problems.is_empty() {
+            return Err(ValidationError(problems).into());
+        }
         Ok(Self { releases, released_changes })
     }
 }
