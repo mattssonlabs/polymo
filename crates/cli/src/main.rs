@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand};
 
 mod config;
 mod release;
+mod run;
 
 /// Tools for repositories with projects in several languages
 #[derive(Parser)]
@@ -20,6 +21,8 @@ enum Part {
     /// Turns notes about changes into new versions, changelogs and published packages
     #[command(subcommand)]
     Release(release::Command),
+    /// Runs tasks that are written in the documentation
+    Run(run::Command),
 }
 
 fn run() -> Result<ExitCode> {
@@ -27,6 +30,7 @@ fn run() -> Result<ExitCode> {
     let config = config::load(&env::current_dir()?)?;
     match part {
         Part::Release(command) => release::run(&command, config),
+        Part::Run(command) => run::run(&command, &config),
     }
 }
 

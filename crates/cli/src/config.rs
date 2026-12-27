@@ -13,6 +13,7 @@ use polymo_changesets::Changesets;
 use polymo_git::Git;
 use polymo_github::GitHub;
 use polymo_go::Go;
+use polymo_markdown::Markdown;
 use polymo_node::Node;
 use polymo_python::{Index, Python};
 use polymo_release::{
@@ -21,7 +22,9 @@ use polymo_release::{
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
     targets::{ForgeRelease, GitTag},
 };
+use polymo_run::{Runner, TaskSource};
 use polymo_scripts::{CommandTarget, ScriptEcosystem, ScriptRule};
+use polymo_shell::Shell;
 use polymo_workspace::{DeclaredLinks, Ecosystem, LinkSource, Workspace};
 use serde::Deserialize;
 
@@ -141,6 +144,8 @@ pub struct Setup {
     pub root: PathBuf,
     links: Vec<Box<dyn LinkSource>>,
     pub release: Config,
+    pub tasks: Box<dyn TaskSource>,
+    pub runner: Box<dyn Runner>,
 }
 
 impl Setup {
@@ -201,6 +206,8 @@ pub fn load(folder: &Path) -> Result<Setup> {
     });
     Ok(Setup {
         root: root.into(),
+        tasks: Box::new(Markdown { files: vec!["README.md".into(), "CONTRIBUTING.md".into()] }),
+        runner: Box::new(Shell),
         links: vec![Box::new(DeclaredLinks(uses))],
         release: Config {
             ecosystems: all,

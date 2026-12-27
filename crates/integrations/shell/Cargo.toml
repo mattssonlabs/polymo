@@ -1,0 +1,13 @@
+[package]
+name = "polymo-shell"
+version = "0.0.0"
+description = "Runs tasks in a shell"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-run.workspace = true
+
+[lints]
+workspace = true
