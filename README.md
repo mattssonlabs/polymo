@@ -8,7 +8,7 @@ Tools for repositories with projects in several languages.
 
 | Folder | What's in it |
 | --- | --- |
-| [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
+| [`crates/workspace`](crates/workspace) | The projects in a repo and how they depend on each other. Every part of Polymo builds on it, so it knows nothing about releases |
 
 ## Work on it
 
