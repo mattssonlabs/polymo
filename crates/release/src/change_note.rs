@@ -5,7 +5,7 @@ use crate::Bump;
 
 /// A file that says what a pull request changes, and for whom.
 #[derive(Debug, Clone)]
-pub struct Note<'a> {
+pub struct ChangeNote<'a> {
     /// From the root of the repo.
     pub file: RelativePathBuf,
     pub changes: Vec<Change<'a>>,
