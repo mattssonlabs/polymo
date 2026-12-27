@@ -16,7 +16,7 @@ pub trait Ecosystem: Send + Sync {
 }
 
 /// Not a fixed list, because a repo can add its own.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display, From)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, From)]
 #[from(String, &'static str)]
 pub struct EcosystemId(Cow<'static, str>);
 

@@ -1,16 +1,10 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    thread,
-};
+use std::{collections::BTreeMap, path::PathBuf, thread};
 
 use anyhow::{Context, Result, anyhow, bail};
+use polymo_dependencies::{Cycle, Dependency, DependencyGraph};
 use relative_path::RelativePath;
 
-use crate::{
-    Dependency, DependencySource, Ecosystem, Project,
-    dependency_graph::{Cycle, DependencyGraph},
-};
+use crate::{DependencySource, Ecosystem, Project, ProjectId};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
@@ -37,8 +31,9 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
 pub struct Workspace {
     pub root: PathBuf,
     projects: Vec<Project>,
-    /// Uses the index that a project has in `projects`.
-    dependency_graph: DependencyGraph,
+    /// Where each project is in `projects`.
+    indexes: BTreeMap<ProjectId, usize>,
+    dependency_graph: DependencyGraph<ProjectId>,
 }
 
 impl Workspace {
@@ -89,14 +84,13 @@ impl Workspace {
                 );
             }
         }
-        let mut dependencies = BTreeSet::new();
-        for (index, project) in projects.iter().enumerate() {
+        let mut dependencies = vec![];
+        for project in &projects {
             for id in &project.dependencies {
                 // Python projects can list themselves, to combine their optional dependencies
-                if let Some(dependency) = indexes.get(id)
-                    && *dependency != index
-                {
-                    dependencies.insert((index, *dependency));
+                if indexes.contains_key(id) && *id != project.id() {
+                    dependencies
+                        .push(Dependency { dependent: project.id(), dependency: id.clone() });
                 }
             }
         }
@@ -104,21 +98,21 @@ impl Workspace {
             for Dependency { dependent, dependency } in
                 source.find_dependencies(&root, &projects)?
             {
-                dependencies.insert((indexes[&dependent.id()], indexes[&dependency.id()]));
+                dependencies
+                    .push(Dependency { dependent: dependent.id(), dependency: dependency.id() });
             }
         }
-        let explain = |Cycle(indexes)| {
-            let ids: Vec<_> =
-                indexes.iter().map(|index| projects[*index].id().to_string()).collect();
+        let explain = |Cycle(ids): Cycle<ProjectId>| {
+            let names: Vec<_> = ids.iter().map(ProjectId::to_string).collect();
             anyhow!(
                 "{} depends on {}. Projects can't depend on each other in a circle. Move what they share into another project.",
-                ids.join(" depends on "),
-                ids[0],
+                names.join(" depends on "),
+                names[0],
             )
         };
-        let dependency_graph =
-            DependencyGraph::new(projects.len(), &dependencies).map_err(explain)?;
-        Ok(Self { root, projects, dependency_graph })
+        let dependency_graph = DependencyGraph::new(projects.iter().map(Project::id), dependencies)
+            .map_err(explain)?;
+        Ok(Self { root, projects, indexes, dependency_graph })
     }
 
     /// Sorted by folder.
@@ -128,20 +122,19 @@ impl Workspace {
 
     /// Only direct ones, but also the ones that no manifest lists.
     pub fn dependencies_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
-        let index = self.index_of(project).into_iter();
-        let dependencies = index.flat_map(|index| self.dependency_graph.dependencies_of(index));
-        dependencies.map(|index| &self.projects[index])
+        self.dependency_graph
+            .dependencies_of(&project.id())
+            .into_iter()
+            .map(|id| self.get_by_id(id))
     }
 
     /// Only direct ones, but also the ones that no manifest lists.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
-        let index = self.index_of(project).into_iter();
-        let dependents = index.flat_map(|index| self.dependency_graph.dependents_of(index));
-        dependents.map(|index| &self.projects[index])
+        self.dependency_graph.dependents_of(&project.id()).into_iter().map(|id| self.get_by_id(id))
     }
 
-    fn index_of(&self, project: &Project) -> Option<usize> {
-        self.projects.iter().position(|other| other == project)
+    fn get_by_id(&self, id: &ProjectId) -> &Project {
+        &self.projects[self.indexes[id]]
     }
 
     pub fn get(&self, reference: &str) -> Result<&Project> {
@@ -169,7 +162,7 @@ impl Workspace {
 
     /// Dependencies come first.
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
-        self.dependency_graph.sorted().map(|index| &self.projects[index]).collect()
+        self.dependency_graph.sorted().into_iter().map(|id| self.get_by_id(id)).collect()
     }
 }
 
@@ -178,7 +171,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{DeclaredDependencies, EcosystemId, ProjectId, Version, Visibility};
+    use crate::{DeclaredDependencies, EcosystemId, Version, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, dependencies: &[&str]) -> Project {
         Project {

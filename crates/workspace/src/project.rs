@@ -24,7 +24,7 @@ impl Project {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display)]
 #[display("{ecosystem}:{name}")]
 pub struct ProjectId {
     ecosystem: EcosystemId,

@@ -1,0 +1,13 @@
+[package]
+name = "polymo-dependencies"
+version = "0.0.0"
+description = "What depends on what, and in which order, for projects, tasks or anything else"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+petgraph.workspace = true
+
+[lints]
+workspace = true
