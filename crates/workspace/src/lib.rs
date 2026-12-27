@@ -2,6 +2,7 @@
 
 mod dependencies;
 mod ecosystem;
+mod graph;
 mod project;
 mod workspace;
 
