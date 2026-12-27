@@ -4,16 +4,18 @@ use std::path::Path;
 
 use anyhow::Result;
 use polymo_release::{Release, interfaces::ReleaseEcosystem};
-use polymo_workspace::{Ecosystem, Project};
+use polymo_workspace::{Ecosystem, EcosystemId, Project, Version};
 
 mod manifest;
 mod metadata;
 
+static ID: EcosystemId = EcosystemId::new("cargo");
+
 pub struct Cargo;
 
 impl Ecosystem for Cargo {
-    fn id(&self) -> &'static str {
-        "cargo"
+    fn id(&self) -> &EcosystemId {
+        &ID
     }
 
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>> {
@@ -30,7 +32,7 @@ impl ReleaseEcosystem for Cargo {
         &self,
         root: &Path,
         project: &Project,
-        _version: &str,
+        _version: &Version,
     ) -> Result<Option<String>> {
         manifest::find_problem(root, project)
     }

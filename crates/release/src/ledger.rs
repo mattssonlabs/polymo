@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result};
+use polymo_workspace::{Project, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::{Bump, Release, Text};
@@ -9,12 +10,13 @@ use crate::{Bump, Release, Text};
 /// include, no matter how much of it was published.
 pub const LEDGER_FILE: &str = ".polymo/releases.json";
 
+/// By the `ProjectId`, written as text.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Ledger(BTreeMap<String, Entry>);
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Entry {
-    version: String,
+    version: Version,
     tag: String,
     bump: Bump,
     texts: Vec<Text>,
@@ -45,10 +47,10 @@ impl Ledger {
 
     pub fn add(&mut self, release: &Release) {
         let Release { project, bump, version, tag, texts } = release.clone();
-        self.0.insert(project.key(), Entry { version, tag, bump, texts });
+        self.0.insert(project.id().to_string(), Entry { version, tag, bump, texts });
     }
 
-    pub fn version_of(&self, key: &str) -> Option<&str> {
-        self.0.get(key).map(|entry| entry.version.as_str())
+    pub fn version_of(&self, project: &Project) -> Option<&Version> {
+        self.0.get(&project.id().to_string()).map(|entry| &entry.version)
     }
 }

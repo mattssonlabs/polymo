@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use polymo_support::Run;
-use polymo_workspace::Project;
+use polymo_workspace::{Project, ProjectPath, Visibility};
 use serde::Deserialize;
 
-use crate::manifest::read_field;
+use crate::{ID, manifest::read_field};
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -53,7 +53,8 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
         let used =
             packages.iter().find(|package| Some(package.folder()) == dependency.path.as_deref());
         // Tests aren't part of what others get
-        used.filter(|_| dependency.kind.as_deref() != Some("dev")).map(|used| used.name.clone())
+        used.filter(|_| dependency.kind.as_deref() != Some("dev"))
+            .map(|used| used.name.clone().into())
     };
     packages
         .iter()
@@ -61,17 +62,18 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
             let has = |field| {
                 Ok::<_, anyhow::Error>(read_field(&package.manifest_path, field)?.is_some())
             };
-            let is_published =
-                package.publish.as_ref().is_none_or(|registries| !registries.is_empty());
-            let path = package.folder().strip_prefix(root)?.to_string_lossy().replace('\\', "/");
+            let visibility = match &package.publish {
+                Some(registries) if registries.is_empty() => Visibility::Private,
+                _ => Visibility::Public,
+            };
             Ok(Project {
-                path: if path.is_empty() { ".".into() } else { path },
-                ecosystem: String::new(),
-                name: package.name.clone(),
+                path: ProjectPath::new(root, package.folder())?,
+                ecosystem: ID.clone(),
+                name: package.name.clone().into(),
                 // Cargo says 0.0.0 for a crate without a version
-                version: has("version")?.then(|| package.version.clone()),
+                version: has("version")?.then(|| package.version.clone().into()),
                 // Cargo publishes a crate that doesn't say anything
-                published: has("publish")?.then_some(is_published),
+                visibility: has("publish")?.then_some(visibility),
                 uses: package.dependencies.iter().filter_map(find_used).collect(),
             })
         })
@@ -86,10 +88,16 @@ mod tests {
     fn finds_the_projects_of_this_repo() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let projects = find_projects(&root).unwrap();
-        let own = projects.iter().find(|project| project.name == env!("CARGO_PKG_NAME")).unwrap();
-        assert_eq!(own.path, "crates/ecosystems/cargo");
-        assert_eq!(own.version.as_deref(), Some("0.0.0"));
-        assert_eq!(own.published, Some(false));
-        assert_eq!(own.uses, ["polymo-release", "polymo-support", "polymo-workspace"]);
+        let own = projects
+            .iter()
+            .find(|project| project.name.as_str() == env!("CARGO_PKG_NAME"))
+            .unwrap();
+        assert_eq!(own.path.as_str(), "crates/ecosystems/cargo");
+        assert_eq!(own.version, Some("0.0.0".into()));
+        assert_eq!(own.visibility, Some(Visibility::Private));
+        assert_eq!(
+            own.uses,
+            ["polymo-release", "polymo-support", "polymo-workspace"].map(Into::into)
+        );
     }
 }
