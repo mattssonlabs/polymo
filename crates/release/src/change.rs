@@ -3,18 +3,18 @@ use relative_path::RelativePathBuf;
 
 use crate::Bump;
 
-/// A file that says what a pull request changes, and for whom.
+/// What a note says: one text for all the projects that it lists.
 #[derive(Debug, Clone)]
-pub struct ChangeNote<'a> {
-    /// From the root of the repo.
+pub struct Change<'a> {
+    /// The note, from the root of the repo.
     pub file: RelativePathBuf,
-    pub changes: Vec<Change<'a>>,
     /// Empty when nobody will notice the change.
     pub text: String,
+    pub bumps: Vec<ProjectBump<'a>>,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct Change<'a> {
+pub struct ProjectBump<'a> {
     pub project: &'a Project,
     /// `None` when nobody will notice the change in this project.
     pub bump: Option<Bump>,
