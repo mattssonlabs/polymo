@@ -1,0 +1,15 @@
+[package]
+name = "polymo-release"
+version = "0.0.0"
+description = "Release planning that turns notes about changes into new versions"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-workspace.workspace = true
+relative-path.workspace = true
+semver.workspace = true
+
+[lints]
+workspace = true

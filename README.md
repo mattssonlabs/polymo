@@ -10,6 +10,7 @@ Tools for repositories with projects in several languages.
 | --- | --- |
 | [`crates/dependencies`](crates/dependencies) | A generic dependency graph with topological sorting and cycle detection |
 | [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
+| [`crates/release`](crates/release) | Release planning that turns notes about changes into new versions |
 
 ## Work on it
 

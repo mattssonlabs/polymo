@@ -103,6 +103,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymo-release"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "polymo-workspace",
+ "relative-path",
+ "semver",
+]
+
+[[package]]
 name = "polymo-workspace"
 version = "0.0.0"
 dependencies = [
