@@ -1,8 +1,7 @@
-/// Something that people have to fix, unlike a bug or a program that fails.
+/// A mistake that the user has to fix. Other failures are an [`anyhow::Error`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     pub message: String,
-    /// What to do about it.
     pub help: Option<String>,
 }
 
