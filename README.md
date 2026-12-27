@@ -36,6 +36,10 @@ Only the projects in the list get the text. A project that uses a changed one in
 | `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
 | `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
 
+### Before merging the release pull request
+
+Make sure it's up to date with the main branch. If something else was merged after `polymo release pull-request` last ran, that change goes out with the release, but its note only shows up in the next one. Most Git hosts have a setting that requires a branch to be up to date before it's merged.
+
 ### Which projects are published
 
 Most languages publish a project unless it says otherwise. Polymo wants every project with a version to say it, so that an app isn't uploaded because someone forgot a setting:
