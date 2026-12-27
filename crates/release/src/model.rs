@@ -1,7 +1,11 @@
+use std::{error::Error, fmt};
+
 use polymo_workspace::Project;
+use serde::{Deserialize, Serialize};
 
 /// How big a change is for the users, from smallest to biggest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Bump {
     Patch,
     Minor,
@@ -57,7 +61,7 @@ pub struct Release<'a> {
     pub texts: Vec<Text>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Text {
     pub bump: Bump,
     pub text: String,
@@ -74,5 +78,26 @@ pub struct Problem {
 impl Problem {
     pub fn new(message: impl Into<String>, help: impl Into<String>) -> Self {
         Self { message: message.into(), help: help.into() }
+    }
+}
+
+#[derive(Debug)]
+pub struct Problems(pub Vec<Problem>);
+
+impl fmt::Display for Problems {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        for (index, Problem { message, help }) in self.0.iter().enumerate() {
+            let line = if index > 0 { "\n" } else { "" };
+            write!(formatter, "{line}{}", format!("{message} {help}").trim_end())?;
+        }
+        Ok(())
+    }
+}
+
+impl Error for Problems {}
+
+impl Problems {
+    pub fn check(problems: Vec<Problem>) -> Result<(), Self> {
+        if problems.is_empty() { Ok(()) } else { Err(Self(problems)) }
     }
 }

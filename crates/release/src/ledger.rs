@@ -1,0 +1,43 @@
+use std::{collections::BTreeMap, fs, path::Path};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::{Bump, Release, Text};
+
+/// The last release of every project. It's committed, so it shows what a release was meant to
+/// include, no matter how much of it was published.
+const LEDGER_FILE: &str = ".polymo/releases.json";
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Ledger(BTreeMap<String, Entry>);
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Entry {
+    version: String,
+    tag: String,
+    bump: Bump,
+    texts: Vec<Text>,
+}
+
+impl Ledger {
+    pub fn load(root: &Path) -> Result<Self> {
+        let file = root.join(LEDGER_FILE);
+        if !file.exists() {
+            return Ok(Self::default());
+        }
+        let content = fs::read_to_string(file)?;
+        serde_json::from_str(&content).with_context(|| format!("Can't read {LEDGER_FILE}"))
+    }
+
+    pub fn save(&self, root: &Path) -> Result<()> {
+        let file = root.join(LEDGER_FILE);
+        fs::create_dir_all(file.parent().expect("the ledger is in a folder"))?;
+        Ok(fs::write(file, serde_json::to_string_pretty(self)? + "\n")?)
+    }
+
+    pub fn add(&mut self, release: &Release) {
+        let Release { project, bump, version, tag, texts } = release.clone();
+        self.0.insert(project.key(), Entry { version, tag, bump, texts });
+    }
+}
