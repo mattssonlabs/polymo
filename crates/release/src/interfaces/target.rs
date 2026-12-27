@@ -6,7 +6,7 @@ use polymo_workspace::Project;
 use super::Repository;
 use crate::Release;
 
-/// Somewhere a release goes, like a git tag. A release that failed halfway is
+/// Somewhere a release goes, like a registry, a git tag or a host. A release that failed halfway is
 /// continued by asking every target what it already has, so nothing is remembered in between.
 pub trait Target {
     fn id(&self) -> &str;

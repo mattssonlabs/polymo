@@ -18,7 +18,7 @@ pub struct Config {
     pub notes: Box<dyn NoteStore>,
     /// What pull requests have to follow.
     pub rules: Vec<Box<dyn Rule>>,
-    /// Where every release goes, in this order.
+    /// Where every release goes after its ecosystem's registry, in this order.
     pub targets: Vec<Box<dyn Target>>,
     pub repository: Box<dyn Repository>,
     pub format: Box<dyn Format>,
@@ -40,9 +40,17 @@ impl<'a> ReleaseTool<'a> {
         Ok(Self { workspace, config, held_back: held_back.collect::<Result<_>>()? })
     }
 
+    fn releaser_of(&self, project: &Project) -> &'a dyn Releaser {
+        let releaser = self.config.releasers.get(&project.ecosystem);
+        releaser.expect("every ecosystem should have a releaser").as_ref()
+    }
+
     fn targets_of(&self, project: &Project) -> Vec<&'a dyn Target> {
-        let targets = self.config.targets.iter().map(AsRef::as_ref);
-        targets.filter(|target| target.accepts(project)).collect()
+        let registry = self.releaser_of(project).registry().into_iter();
+        registry
+            .chain(self.config.targets.iter().map(AsRef::as_ref))
+            .filter(|target| target.accepts(project))
+            .collect()
     }
 
     /// Also fails with the issues that were found before.
@@ -70,8 +78,20 @@ impl<'a> ReleaseTool<'a> {
 
     /// What the waiting changes will release.
     pub fn plan(&self) -> Result<Plan<'a>, PlanError> {
-        let (changes, issues) = self.config.notes.read(self.workspace)?;
+        let (changes, mut issues) = self.config.notes.read(self.workspace)?;
+        issues.extend(self.find_unclear());
         self.create_plan(changes, issues)
+    }
+
+    /// Most languages publish a project that doesn't say anything, so an app where someone forgot to
+    /// turn that off would be uploaded. An upload can't be taken back.
+    fn find_unclear(&self) -> impl Iterator<Item = ValidationIssue> {
+        let unclear =
+            |project: &&Project| project.version.is_some() && project.visibility.is_none();
+        self.workspace.projects().filter(unclear).map(|project| ValidationIssue {
+            message: format!("{} doesn't say if it's public or private.", project.id()),
+            help: self.releaser_of(project).visibility_help().map(Into::into),
+        })
     }
 
     fn base<'b>(&'b self, base: Option<&'b str>) -> &'b str {

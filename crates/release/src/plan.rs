@@ -164,7 +164,7 @@ mod tests {
     use polymo_workspace::Visibility;
 
     use super::*;
-    use crate::{SemanticVersions, VersionScheme};
+    use crate::{SemanticVersions, VersionScheme, interfaces::Target};
 
     static FAKE: EcosystemId = EcosystemId::new("fake");
 
@@ -178,6 +178,14 @@ mod tests {
 
         fn version_scheme(&self) -> &dyn VersionScheme {
             &SemanticVersions
+        }
+
+        fn registry(&self) -> Option<&dyn Target> {
+            None
+        }
+
+        fn visibility_help(&self) -> Option<&'static str> {
+            None
         }
 
         fn validate_release(

@@ -6,7 +6,7 @@ Tools for repositories with projects in several languages.
 
 ## Polymo Release
 
-Turns notes about changes into new versions, changelogs and tags. It works for Rust projects in a Cargo workspace, and it finds them by itself.
+Turns notes about changes into new versions, changelogs, tags and published packages. It works for Rust projects in a Cargo workspace, and it finds them by itself.
 
 A pull request adds a note, in the format of [Changesets](https://changesets.dev):
 
@@ -33,14 +33,22 @@ Only the projects in the list get the text. Every project has an id with its lan
 | Command | What it does |
 | --- | --- |
 | `polymo release add` | Adds a note |
-| `polymo release validate` | Fails if a pull request changes a project without a note |
+| `polymo release validate` | Fails if a pull request changes a project without a note, or if a project doesn't say whether it's public or private |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 | `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
 
+### Public and private projects
+
+Most languages publish a project unless it says otherwise. Polymo wants every project with a version to say if it's public or private, so that an app isn't uploaded because someone forgot a setting:
+
+| Language | Where | Public | Private |
+| --- | --- | --- | --- |
+| Rust | `Cargo.toml` | `publish = true`, or a list of registries | `publish = false` |
+
 ### When publishing fails halfway
 
-Run `polymo release publish` again on the same commit. It asks the Git server what's already there, and only does the rest. If a project fails, the projects that depend on it wait, and everything else goes on.
+Run `polymo release publish` again on the same commit. It asks every registry, and the Git server, what they already have, and only does the rest. If a project fails, the projects that depend on it wait, and everything else goes on.
 
 `.polymo/releases.json` has the last release of every project. It's what `publish` works from, so nothing is published that wasn't in a release.
 
@@ -68,6 +76,8 @@ rules = ["changes-have-notes", "notes-list-dependents", "published-code-is-insta
 | [`crates/cli`](crates/cli) | The command line, where [config.rs](crates/cli/src/config.rs) puts the parts together |
 
 ## Work on it
+
+The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io.
 
 ```sh
 cargo test --workspace

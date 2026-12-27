@@ -1,0 +1,156 @@
+//! Stands in for crates.io, so that tests never publish anything.
+
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    thread,
+};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tiny_http::{Method, Request, Response};
+
+/// How the next upload goes wrong.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Failure {
+    /// The server doesn't accept it.
+    Refused,
+    /// The server accepts it, but the answer gets lost.
+    AnswerLost,
+}
+
+#[derive(Default)]
+struct State {
+    /// By registry and file, like `cargo itoa 1.1.0`.
+    packages: BTreeMap<String, Vec<u8>>,
+    /// Everything that was accepted, in order.
+    uploads: Vec<String>,
+    /// What goes wrong for the next upload that starts with this text.
+    failures: Vec<(String, Failure)>,
+}
+
+#[derive(Clone)]
+pub struct Server {
+    pub url: String,
+    state: Arc<Mutex<State>>,
+}
+
+type Answer = (u16, Vec<u8>);
+
+fn json_answer(status: u16, value: &Value) -> Answer {
+    (status, value.to_string().into_bytes())
+}
+
+impl Server {
+    pub fn start() -> Self {
+        let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", http.server_addr());
+        let server = Self { url, state: Arc::default() };
+        let own = server.clone();
+        thread::spawn(move || {
+            for mut request in http.incoming_requests() {
+                let (status, body) = own.answer(&mut request);
+                let header = "content-type: application/json".parse::<tiny_http::Header>().unwrap();
+                let response =
+                    Response::from_data(body).with_status_code(status).with_header(header);
+                let _ = request.respond(response);
+            }
+        });
+        server
+    }
+
+    pub fn fail_next(&self, upload: &str, failure: Failure) {
+        self.state.lock().unwrap().failures.push((upload.into(), failure));
+    }
+
+    /// Everything that was accepted, in order.
+    pub fn uploads(&self) -> Vec<String> {
+        self.state.lock().unwrap().uploads.clone()
+    }
+
+    fn answer(&self, request: &mut Request) -> Answer {
+        let mut body = vec![];
+        request.as_reader().read_to_end(&mut body).unwrap();
+        let path = request.url().split('?').next().unwrap().replace("%2f", "/").replace("%2F", "/");
+        let parts: Vec<_> = path.trim_matches('/').split('/').collect();
+        let is_read = *request.method() == Method::Get;
+        match (parts[0], is_read) {
+            ("cargo", true) => self.read_cargo(&parts[1..]),
+            ("cargo", false) => self.upload_cargo(&body),
+            _ => (404, vec![]),
+        }
+    }
+
+    /// Saves a package, or fails like a registry does.
+    fn upload(&self, key: String, content: Vec<u8>) -> Answer {
+        let mut state = self.state.lock().unwrap();
+        let failure =
+            state.failures.iter().position(|(upload, _)| key.starts_with(upload.as_str()));
+        let failure = failure.map(|index| state.failures.remove(index).1);
+        if failure == Some(Failure::Refused) {
+            return json_answer(400, &json!({ "errors": [{ "detail": "Out of order" }] }));
+        }
+        if state.packages.contains_key(&key) {
+            return json_answer(403, &json!({ "error": "This version already exists" }));
+        }
+        state.uploads.push(key.clone());
+        state.packages.insert(key, content);
+        if failure == Some(Failure::AnswerLost) {
+            return json_answer(400, &json!({ "errors": [{ "detail": "The answer got lost" }] }));
+        }
+        json_answer(200, &json!({ "ok": true }))
+    }
+
+    /// The packages with a name in a registry, by what comes after the name.
+    fn find(&self, registry: &str, name: &str) -> BTreeMap<String, Vec<u8>> {
+        let prefix = format!("{registry} {name} ");
+        let state = self.state.lock().unwrap();
+        let packages = state.packages.iter();
+        packages
+            .filter_map(|(key, content)| Some((key.strip_prefix(&prefix)?.into(), content.clone())))
+            .collect()
+    }
+
+    fn read_cargo(&self, parts: &[&str]) -> Answer {
+        match parts {
+            ["config.json"] => {
+                let url = format!("{}/cargo", self.url);
+                json_answer(200, &json!({ "dl": format!("{url}/download"), "api": url }))
+            }
+            ["download", name, version, "download"] => {
+                (200, self.find("cargo", name).remove(*version).unwrap())
+            }
+            [.., name] => {
+                let lines = self.find("cargo", name).into_iter().map(|(version, content)| {
+                    let hash = to_hash(&content);
+                    let line = json!({ "name": name, "vers": version, "deps": [], "cksum": hash, "features": {}, "yanked": false });
+                    format!("{line}\n")
+                });
+                let lines: String = lines.collect();
+                (if lines.is_empty() { 404 } else { 200 }, lines.into_bytes())
+            }
+            [] => (404, vec![]),
+        }
+    }
+
+    /// <https://doc.rust-lang.org/cargo/reference/registry-web-api.html#publish>
+    fn upload_cargo(&self, body: &[u8]) -> Answer {
+        let read_part = |body: &[u8]| {
+            let length = u32::from_le_bytes(body[..4].try_into().unwrap()) as usize;
+            (body[4..4 + length].to_vec(), body[4 + length..].to_vec())
+        };
+        let (manifest, rest) = read_part(body);
+        let manifest: Value = serde_json::from_slice(&manifest).unwrap();
+        let (name, version) =
+            (manifest["name"].as_str().unwrap(), manifest["vers"].as_str().unwrap());
+        self.upload(format!("cargo {name} {version}"), read_part(&rest).0)
+    }
+}
+
+fn to_hash(content: &[u8]) -> String {
+    use std::fmt::Write;
+    Sha256::digest(content).iter().fold(String::new(), |mut text, byte| {
+        write!(text, "{byte:02x}").unwrap();
+        text
+    })
+}
