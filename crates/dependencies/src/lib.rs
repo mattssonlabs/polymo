@@ -17,7 +17,8 @@ pub struct Dependency<T> {
 #[derive(Debug)]
 pub struct DependencyGraph<T> {
     items: IndexSet<T>,
-    /// Points from an item to its dependencies. Has their indexes, because petgraph copies them a lot.
+    /// Each edge goes from an item to one of its dependencies. The nodes are indexes in `items`,
+    /// because petgraph can only use nodes that are `Copy` here.
     graph: DiGraphMap<usize, ()>,
     sorted: Vec<usize>,
 }
@@ -27,7 +28,6 @@ pub struct DependencyGraph<T> {
 pub struct Cycle<T>(pub Vec<T>);
 
 impl<T: Clone + Eq + Hash> DependencyGraph<T> {
-    /// Where dependencies don't decide the order, it's the one that `items` has.
     pub fn new(
         items: impl IntoIterator<Item = T>,
         dependencies: impl IntoIterator<Item = Dependency<T>>,
@@ -39,14 +39,16 @@ impl<T: Clone + Eq + Hash> DependencyGraph<T> {
             .map(|Dependency { dependent, dependency }| (index_of(dependent), index_of(dependency)))
             .collect();
         let mut graph = DiGraphMap::new();
-        // Without this, petgraph puts the last ones first where the order doesn't matter
+        // When two items don't depend on each other, petgraph puts the one added last first. Adding
+        // them backwards makes up for that
         for index in (0..items.len()).rev() {
             graph.add_node(index);
         }
         for (dependent, dependency) in edges {
             graph.add_edge(dependent, dependency, ());
         }
-        // petgraph sorts everything before what it points to, and dependencies have to come first
+        // A topological sort puts the start of each edge first, so without `Reversed`, dependencies
+        // would come last
         match toposort(Reversed(&graph), None) {
             Ok(sorted) => Ok(Self { items, graph, sorted }),
             Err(cycle) => {
@@ -72,17 +74,17 @@ impl<T: Clone + Eq + Hash> DependencyGraph<T> {
         neighbors.map(|index| &self.items[index]).collect()
     }
 
-    /// Dependencies come first.
+    /// Every item comes after its dependencies. The same input always gives the same order.
     pub fn sorted(&self) -> Vec<&T> {
         self.sorted.iter().map(|index| &self.items[*index]).collect()
     }
 }
 
-/// petgraph only gives one index in the cycle, so this finds the way from there back to itself.
+/// petgraph only tells us one node in the cycle, so this finds the path from it back to itself.
 fn find_cycle(graph: &DiGraphMap<usize, ()>, index: usize) -> Vec<usize> {
-    let find_way = |start| astar(graph, start, |end| end == index, |_| 1, |_| 0);
-    let (_, way) = graph.neighbors(index).find_map(find_way).expect("the index is in a cycle");
-    way
+    let find_path = |start| astar(graph, start, |end| end == index, |_| 1, |_| 0);
+    let (_, path) = graph.neighbors(index).find_map(find_path).expect("the index is in a cycle");
+    path
 }
 
 #[cfg(test)]
