@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use polymo_release::interfaces::Repository;
 use polymo_support::{CommandError, Run};
 use relative_path::RelativePathBuf;
@@ -56,6 +56,15 @@ impl Repository for Git {
         Ok((!commit.is_empty()).then_some(commit))
     }
 
+    fn is_behind(&self, branch: &str) -> Result<bool> {
+        let refs = self.run(&["ls-remote", &self.remote, &format!("refs/heads/{branch}")])?;
+        let Some(latest) = refs.split_whitespace().next() else {
+            return Ok(false);
+        };
+        // Also fails when the commit isn't here at all, and then it's newer
+        Ok(self.run(&["merge-base", "--is-ancestor", latest, "HEAD"]).is_err())
+    }
+
     fn has_ref(&self, name: &str) -> Result<bool> {
         match self.run(&["ls-remote", "--exit-code", &self.remote, name]) {
             Ok(_) => Ok(true),
@@ -69,5 +78,32 @@ impl Repository for Git {
     fn push_ref(&self, name: &str, commit: &str) -> Result<()> {
         self.run(&["push", &self.remote, &format!("{commit}:{name}")])?;
         Ok(())
+    }
+
+    fn push_branch(
+        &self,
+        branch: &str,
+        message: &str,
+        change: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<()> {
+        if self.has_uncommitted_changes()? {
+            bail!("There are uncommitted changes. Commit or remove them first.");
+        }
+        let start = self.current_commit()?;
+        let current = self.run(&["symbolic-ref", "--quiet", "--short", "HEAD"]).ok();
+        self.run(&["switch", "--force-create", branch])?;
+        let result = change().and_then(|()| {
+            self.run(&["add", "--all"])?;
+            self.run(&["commit", "--message", message])?;
+            self.run(&["push", "--force", &self.remote, &format!("HEAD:refs/heads/{branch}")])
+        });
+        // Also removes new files that a failure left behind
+        self.run(&["add", "--all"])?;
+        self.run(&["reset", "--hard"])?;
+        match &current {
+            Some(current) => self.run(&["switch", current])?,
+            None => self.run(&["switch", "--detach", &start])?,
+        };
+        result.map(drop)
     }
 }

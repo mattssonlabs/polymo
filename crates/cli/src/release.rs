@@ -3,7 +3,8 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use polymo_release::{
-    Bump, Outcome, Plan, ProjectBump, Published, Release, ReleaseTool, ValidationError,
+    Bump, Outcome, Plan, ProjectBump, Published, PullRequestUpdate, Release, ReleaseTool,
+    ValidationError,
 };
 use serde_json::json;
 
@@ -33,6 +34,8 @@ pub enum Command {
     },
     /// Writes the new versions and changelogs
     Version,
+    /// Creates or updates the pull request that releases everything
+    PullRequest,
     /// Publishes what isn't published yet
     Publish {
         /// Only shows what's missing
@@ -93,6 +96,13 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
             }
         }
         Command::Version => print(&tool.version()?),
+        Command::PullRequest => match tool.save_pull_request()? {
+            PullRequestUpdate::Saved { url } => println!("{url}"),
+            PullRequestUpdate::NothingToRelease => println!("Nothing is waiting for a release."),
+            PullRequestUpdate::Outdated => {
+                println!("The main branch has newer commits, so the pull request stays as it was.");
+            }
+        },
         Command::Publish { dry_run } => {
             if !tool.publish(*dry_run, &mut print_result)? && !dry_run {
                 eprintln!("The release isn't complete. Run this again to continue it.");
