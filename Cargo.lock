@@ -1278,6 +1278,7 @@ dependencies = [
  "polymo-node",
  "polymo-python",
  "polymo-release",
+ "polymo-scripts",
  "polymo-workspace",
  "relative-path",
  "serde",
@@ -1402,6 +1403,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "polymo-scripts"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "polymo-release",
+ "polymo-support",
+ "polymo-workspace",
+ "relative-path",
 ]
 
 [[package]]

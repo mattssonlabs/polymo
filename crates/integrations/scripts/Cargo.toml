@@ -1,0 +1,16 @@
+[package]
+name = "polymo-scripts"
+version = "0.0.0"
+description = "Targets that are commands in the repo"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-release.workspace = true
+polymo-support.workspace = true
+polymo-workspace.workspace = true
+relative-path.workspace = true
+
+[lints]
+workspace = true

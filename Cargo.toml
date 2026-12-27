@@ -50,6 +50,7 @@ polymo-python = { path = "crates/ecosystems/python" }
 polymo-git = { path = "crates/integrations/git" }
 polymo-github = { path = "crates/integrations/github" }
 polymo-changesets = { path = "crates/integrations/changesets" }
+polymo-scripts = { path = "crates/integrations/scripts" }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

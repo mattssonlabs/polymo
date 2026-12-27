@@ -16,6 +16,7 @@ polymo-go.workspace = true
 polymo-node.workspace = true
 polymo-python.workspace = true
 polymo-release.workspace = true
+polymo-scripts.workspace = true
 polymo-workspace.workspace = true
 relative-path.workspace = true
 serde.workspace = true
