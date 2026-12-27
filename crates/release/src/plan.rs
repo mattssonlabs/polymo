@@ -143,7 +143,7 @@ fn find_texts(notes: &[Note], project: &Project) -> Vec<Text> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use polymo_workspace::{Ecosystem, EcosystemId, Version, Visibility};
+    use polymo_workspace::{EcosystemId, Visibility};
 
     use super::*;
     use crate::{Change, SemanticVersions, VersionScheme};
@@ -152,20 +152,6 @@ mod tests {
 
     /// A language where nothing has to be read or written.
     struct Fake;
-
-    impl Ecosystem for Fake {
-        fn id(&self) -> &EcosystemId {
-            &FAKE
-        }
-
-        fn find_projects(&self, _root: &Path) -> Result<Vec<Project>> {
-            Ok(vec![])
-        }
-
-        fn validate_version(&self, _version: &Version) -> Result<()> {
-            Ok(())
-        }
-    }
 
     impl ReleaseEcosystem for Fake {
         fn write_versions(&self, _root: &Path, _releases: &[&Release]) -> Result<()> {
