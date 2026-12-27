@@ -1,35 +1,7 @@
-use anyhow::{Result, bail};
 use polymo_workspace::{Project, Version};
 use relative_path::RelativePathBuf;
 
-/// How big a change is for the users, from smallest to biggest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Bump {
-    Patch,
-    Minor,
-    Major,
-}
-
-impl Bump {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Patch => "patch",
-            Self::Minor => "minor",
-            Self::Major => "major",
-        }
-    }
-
-    /// Reads a type in a note, where `none` means that nobody will notice the change.
-    pub fn parse(name: &str) -> Result<Option<Self>> {
-        match name {
-            "none" => Ok(None),
-            "patch" => Ok(Some(Self::Patch)),
-            "minor" => Ok(Some(Self::Minor)),
-            "major" => Ok(Some(Self::Major)),
-            _ => bail!("{name} should be major, minor, patch or none."),
-        }
-    }
-}
+use crate::Bump;
 
 /// A file that says what a pull request changes, and for whom.
 #[derive(Debug, Clone)]
