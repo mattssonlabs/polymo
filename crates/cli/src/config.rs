@@ -2,6 +2,7 @@
 //! there are.
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -11,13 +12,14 @@ use polymo_cargo::Cargo;
 use polymo_changesets::Changesets;
 use polymo_git::Git;
 use polymo_github::GitHub;
+use polymo_node::Node;
 use polymo_release::{
     ByType, Config,
     interfaces::{ReleaseEcosystem, Rule, Target},
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
     targets::{ForgeRelease, GitTag},
 };
-use polymo_workspace::{Ecosystem, Workspace};
+use polymo_workspace::{DeclaredLinks, Ecosystem, LinkSource, Workspace};
 use serde::Deserialize;
 
 const FILE: &str = "polymo.toml";
@@ -28,12 +30,15 @@ const FILE: &str = "polymo.toml";
 struct File {
     /// Built-in ones by name.
     ecosystems: Vec<BuiltInEcosystem>,
+    /// Links between languages, which no manifest has.
+    uses: BTreeMap<String, Vec<String>>,
     release: ReleaseSettings,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum BuiltInEcosystem {
+    Node,
     Cargo,
 }
 
@@ -67,8 +72,12 @@ enum BuiltInTarget {
 
 impl Default for File {
     fn default() -> Self {
-        use BuiltInEcosystem::Cargo;
-        Self { ecosystems: vec![Cargo], release: ReleaseSettings::default() }
+        use BuiltInEcosystem::{Cargo, Node};
+        Self {
+            ecosystems: vec![Node, Cargo],
+            uses: BTreeMap::new(),
+            release: ReleaseSettings::default(),
+        }
     }
 }
 
@@ -89,6 +98,7 @@ impl Default for ReleaseSettings {
 /// What a command needs to start.
 pub struct Setup {
     pub root: PathBuf,
+    links: Vec<Box<dyn LinkSource>>,
     pub release: Config,
 }
 
@@ -97,7 +107,7 @@ impl Setup {
         let ecosystems = self.release.ecosystems.iter();
         let ecosystems: Vec<_> =
             ecosystems.map(|ecosystem| ecosystem.as_ref() as &dyn Ecosystem).collect();
-        Workspace::load(self.root.clone(), &ecosystems, &[])
+        Workspace::load(self.root.clone(), &ecosystems, &self.links)
     }
 }
 
@@ -113,10 +123,11 @@ pub fn load(folder: &Path) -> Result<Setup> {
     } else {
         File::default()
     };
-    let File { ecosystems, release } = file;
+    let File { ecosystems, uses, release } = file;
     let mut all: Vec<Box<dyn ReleaseEcosystem>> = vec![];
     for ecosystem in ecosystems {
         all.push(match ecosystem {
+            BuiltInEcosystem::Node => Box::new(Node),
             BuiltInEcosystem::Cargo => Box::new(Cargo),
         });
     }
@@ -136,6 +147,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     });
     Ok(Setup {
         root: root.into(),
+        links: vec![Box::new(DeclaredLinks(uses))],
         release: Config {
             ecosystems: all,
             notes: Box::new(Changesets { folder: release.notes }),

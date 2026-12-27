@@ -1,4 +1,4 @@
-//! Publishing to a stand-in for crates.io, also when it goes wrong halfway.
+//! Publishing to stand-ins for npm and crates.io, also when it goes wrong halfway.
 
 mod support;
 
@@ -7,11 +7,18 @@ use support::{
     server::{Failure, Server},
 };
 
-/// A repo with a committed release of a library and an internal package.
+/// A repo with a committed release of a library in every language.
 fn prepare() -> (Repo, Server) {
     let (mut repo, server) = (Repo::new(), Server::start());
     let url = &server.url;
+    let address = url.strip_prefix("http://").unwrap();
 
+    repo.replace(
+        "packages/ms/package.json",
+        "\"access\": \"public\"",
+        &format!("\"access\": \"public\", \"registry\": \"{url}/npm/\""),
+    );
+    repo.write(".npmrc", &format!("//{address}/npm/:_authToken=test\n"));
     repo.replace("packages/itoa/Cargo.toml", "publish = true", "publish = [\"fake\"]");
     repo.write(
         ".cargo/config.toml",
@@ -20,7 +27,7 @@ fn prepare() -> (Repo, Server) {
     repo.set_env("CARGO_REGISTRIES_FAKE_TOKEN", "test");
     // Cargo would ask to switch to HTTP/2, which the stand-in does not understand
     repo.set_env("CARGO_HTTP_MULTIPLEXING", "false");
-    repo.note("one", "itoa: minor\nprices: minor", "Better");
+    repo.note("one", "ms: minor\nitoa: minor\nprices: minor", "Better");
     repo.commit();
     repo.polymo_passes("release version");
     repo.commit();
@@ -31,19 +38,19 @@ fn prepare() -> (Repo, Server) {
 fn expect_everything(repo: &Repo, server: &Server) {
     let mut uploads = server.uploads();
     uploads.sort();
-    assert_eq!(uploads, ["cargo itoa 1.1.0"]);
-    let expected = ["api@1.0.1", "itoa@1.1.0", "prices@1.1.0"];
+    assert_eq!(uploads, ["cargo itoa 1.1.0", "npm ms 2.2.0"]);
+    let expected = ["api@1.0.1", "itoa@1.1.0", "ms@2.2.0", "prices@1.1.0"];
     assert_eq!(repo.tags(), expected);
 }
 
 #[test]
-fn publishes_everything_once() {
+fn publishes_every_language_once() {
     let (repo, server) = prepare();
     let output = repo.polymo_passes("release status --json");
     assert!(output.contains("\"isRelease\":true"), "{output}");
 
     let output = repo.polymo_passes("release publish --dry-run");
-    assert!(output.contains("itoa@1.1.0 on crates.io: missing"), "{output}");
+    assert!(output.contains("ms@2.2.0 on npm: missing"), "{output}");
     assert_eq!(server.uploads(), [] as [std::string::String; 0]);
     assert_eq!(repo.tags().len(), 0);
 
@@ -60,16 +67,18 @@ fn continues_a_release_that_failed_halfway() {
     let output = repo.polymo_fails("release publish", "itoa@1.1.0 on crates.io: failed");
     assert!(output.contains("itoa@1.1.0 on git tag: skipped"), "{output}");
     // What has nothing to do with the failures goes on
+    assert!(output.contains("ms@2.2.0 on npm: published"), "{output}");
     assert!(output.contains("prices@1.1.0 on git tag: published"), "{output}");
 
     let output = repo.polymo_passes("release publish");
-    assert!(!output.contains("prices@1.1.0"), "{output}");
+    assert!(!output.contains("ms@2.2.0"), "{output}");
     expect_everything(&repo, &server);
 }
 
 #[test]
 fn notices_that_a_version_arrived_when_the_answer_is_lost() {
     let (repo, server) = prepare();
+    server.fail_next("npm ms", Failure::AnswerLost);
     server.fail_next("cargo itoa", Failure::AnswerLost);
     repo.polymo_passes("release publish");
     expect_everything(&repo, &server);
@@ -78,7 +87,7 @@ fn notices_that_a_version_arrived_when_the_answer_is_lost() {
 #[test]
 fn only_publishes_the_commit_of_the_release() {
     let (repo, server) = prepare();
-    repo.write("packages/itoa/src/lib.rs", "pub fn b() {}");
+    repo.write("packages/ms/index.ts", "export const ms = 2;");
     repo.polymo_fails("release publish", "There are uncommitted changes.");
     repo.commit();
     repo.polymo_fails("release publish", "The latest release is commit");
