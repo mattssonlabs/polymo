@@ -1,14 +1,13 @@
 use std::{collections::BTreeSet, path::Path};
 
-use anyhow::Result;
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::EcosystemId;
 
 /// Something in the repo with its own manifest, like an app or a library.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Project {
     pub ecosystem: EcosystemId,
     /// Another language can have a project with the same name.
@@ -29,7 +28,7 @@ impl Project {
 }
 
 /// The path of a folder in the repo, as [`Project::path`] has it. Fails if it's somewhere else.
-pub fn find_path(root: &Path, folder: &Path) -> Result<RelativePathBuf> {
+pub fn find_path(root: &Path, folder: &Path) -> anyhow::Result<RelativePathBuf> {
     let path = RelativePathBuf::from_path(folder.strip_prefix(root)?)?;
     Ok(if path.as_str().is_empty() { ".".into() } else { path })
 }
@@ -47,6 +46,12 @@ impl ProjectId {
     }
 }
 
+impl Serialize for ProjectId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 /// Can't be compared with `<`, because languages have different rules for which one is newer.
 #[derive(Debug, Clone, PartialEq, Eq, Display, From, Serialize, Deserialize)]
 #[from(String, &str)]
@@ -58,7 +63,8 @@ impl Version {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Visibility {
     Public,
     Private,
