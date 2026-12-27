@@ -1,12 +1,12 @@
 pub mod interfaces;
 
-mod change_note;
+mod change;
 mod plan;
 mod problem;
 mod release;
 mod versions;
 
-pub use change_note::{Change, ChangeNote};
+pub use change::{Change, ProjectBump};
 pub use plan::{Plan, PlanInput};
 pub use problem::Problem;
 pub use release::{Release, ReleaseNote};

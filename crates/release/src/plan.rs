@@ -6,31 +6,33 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Project, ProjectId, Workspace};
 
-use crate::{Bump, ChangeNote, Problem, Release, ReleaseNote, interfaces::ReleaseEcosystem};
+use crate::{
+    Bump, Change, Problem, ProjectBump, Release, ReleaseNote, interfaces::ReleaseEcosystem,
+};
 
 pub struct Plan<'a> {
     /// In the order they have to be published, so dependencies come first.
     pub releases: Vec<Release<'a>>,
     /// Without the ones that wait for a project that is held back.
-    pub notes: Vec<ChangeNote<'a>>,
+    pub changes: Vec<Change<'a>>,
     pub problems: Vec<Problem>,
 }
 
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
-    pub notes: Vec<ChangeNote<'a>>,
+    pub changes: Vec<Change<'a>>,
     pub held_back: &'b BTreeSet<ProjectId>,
     pub ecosystem_of: &'b dyn Fn(&Project) -> &'b dyn ReleaseEcosystem,
 }
 
 impl<'a> Plan<'a> {
     pub fn create(input: PlanInput<'a, '_>) -> Result<Self> {
-        let PlanInput { workspace, notes, held_back, ecosystem_of } = input;
+        let PlanInput { workspace, changes, held_back, ecosystem_of } = input;
         let mut problems = vec![];
 
-        let notes = notes_to_release(notes, held_back, &mut problems);
-        problems.extend(find_missing_versions(&notes));
-        let mut bumps = find_bumps(&notes);
+        let changes = changes_to_release(changes, held_back, &mut problems);
+        problems.extend(find_missing_versions(&changes));
+        let mut bumps = find_bumps(&changes);
         add_dependents(&mut bumps, workspace, held_back);
 
         let mut releases = vec![];
@@ -51,32 +53,32 @@ impl<'a> Plan<'a> {
                 bump: *bump,
                 tag: format!("{}/{}@{version}", project.ecosystem, project.name),
                 version,
-                notes: find_release_notes(&notes, project),
+                notes: find_release_notes(&changes, project),
             };
             problems.extend(ecosystem.validate_release(&workspace.root, &release)?);
             releases.push(release);
         }
-        Ok(Self { releases, notes, problems })
+        Ok(Self { releases, changes, problems })
     }
 }
 
-/// Leaves out the notes of projects that are held back.
-fn notes_to_release<'a>(
-    notes: Vec<ChangeNote<'a>>,
+/// Leaves out the changes of projects that are held back.
+fn changes_to_release<'a>(
+    changes: Vec<Change<'a>>,
     held_back: &BTreeSet<ProjectId>,
     problems: &mut Vec<Problem>,
-) -> Vec<ChangeNote<'a>> {
+) -> Vec<Change<'a>> {
     let mut ready = vec![];
-    for note in notes {
-        let ids = note.changes.iter().map(|change| change.project.id());
+    for change in changes {
+        let ids = change.bumps.iter().map(|ProjectBump { project, .. }| project.id());
         let waiting: Vec<_> = ids.filter(|id| held_back.contains(id)).collect();
         if waiting.is_empty() {
-            ready.push(note);
-        } else if waiting.len() < note.changes.len() {
+            ready.push(change);
+        } else if waiting.len() < change.bumps.len() {
             let names: Vec<_> = waiting.iter().map(ProjectId::to_string).collect();
             let message = format!(
                 "{} lists {}, which is held back, together with projects that aren't.",
-                note.file,
+                change.file,
                 names.join(" and "),
             );
             problems.push(Problem::new(message).with_help("Split it into two notes."));
@@ -85,13 +87,13 @@ fn notes_to_release<'a>(
     ready
 }
 
-fn find_missing_versions(notes: &[ChangeNote]) -> Vec<Problem> {
+fn find_missing_versions(changes: &[Change]) -> Vec<Problem> {
     let mut problems = vec![];
-    for note in notes {
-        let projects = note.changes.iter().map(|change| change.project);
+    for change in changes {
+        let projects = change.bumps.iter().map(|ProjectBump { project, .. }| project);
         for project in projects.filter(|project| project.version.is_none()) {
             let id = project.id();
-            let message = format!("{} lists {id}, which has no version.", note.file);
+            let message = format!("{} lists {id}, which has no version.", change.file);
             problems.push(Problem::new(message).with_help(format!(
                 "Add one to its manifest in {}, or remove it from the note.",
                 project.path
@@ -101,13 +103,13 @@ fn find_missing_versions(notes: &[ChangeNote]) -> Vec<Problem> {
     problems
 }
 
-/// The biggest bump that the notes have for each project.
-fn find_bumps(notes: &[ChangeNote]) -> BTreeMap<ProjectId, Bump> {
+/// The biggest bump that the changes have for each project.
+fn find_bumps(changes: &[Change]) -> BTreeMap<ProjectId, Bump> {
     let mut bumps = BTreeMap::new();
-    for change in notes.iter().flat_map(|note| &note.changes) {
-        if let Some(bump) = change.bump {
+    for ProjectBump { project, bump } in changes.iter().flat_map(|change| &change.bumps) {
+        if let Some(bump) = *bump {
             bumps
-                .entry(change.project.id())
+                .entry(project.id())
                 .and_modify(|current| *current = max(*current, bump))
                 .or_insert(bump);
         }
@@ -132,15 +134,15 @@ fn add_dependents(
     }
 }
 
-fn find_release_notes(notes: &[ChangeNote], project: &Project) -> Vec<ReleaseNote> {
-    let mut release_notes = vec![];
-    for note in notes.iter().filter(|note| !note.text.is_empty()) {
-        let own = note.changes.iter().filter(|change| change.project == project);
-        for bump in own.filter_map(|change| change.bump) {
-            release_notes.push(ReleaseNote { bump, text: note.text.clone() });
+fn find_release_notes(changes: &[Change], project: &Project) -> Vec<ReleaseNote> {
+    let mut notes = vec![];
+    for change in changes.iter().filter(|change| !change.text.is_empty()) {
+        let own = change.bumps.iter().filter(|own| own.project == project);
+        for bump in own.filter_map(|own| own.bump) {
+            notes.push(ReleaseNote { bump, text: change.text.clone() });
         }
     }
-    release_notes
+    notes
 }
 
 #[cfg(test)]
@@ -150,7 +152,7 @@ mod tests {
     use polymo_workspace::{EcosystemId, Visibility};
 
     use super::*;
-    use crate::{Change, SemanticVersions, VersionScheme};
+    use crate::{SemanticVersions, VersionScheme};
 
     static FAKE: EcosystemId = EcosystemId::new("fake");
 
@@ -194,23 +196,23 @@ mod tests {
         Workspace::new(PathBuf::new(), projects.into(), &BTreeMap::new()).unwrap()
     }
 
-    fn note<'a>(workspace: &'a Workspace, changes: &[(&str, &str)], text: &str) -> ChangeNote<'a> {
-        let changes = changes.iter().map(|(name, bump)| Change {
+    fn change<'a>(workspace: &'a Workspace, bumps: &[(&str, &str)], text: &str) -> Change<'a> {
+        let bumps = bumps.iter().map(|(name, bump)| ProjectBump {
             project: workspace.get(name).unwrap(),
             bump: Bump::parse(bump).unwrap(),
         });
-        ChangeNote { file: "note.md".into(), changes: changes.collect(), text: text.into() }
+        Change { file: "note.md".into(), text: text.into(), bumps: bumps.collect() }
     }
 
     fn plan<'a>(
         workspace: &'a Workspace,
-        notes: Vec<ChangeNote<'a>>,
+        changes: Vec<Change<'a>>,
         held_back: &[&str],
     ) -> Plan<'a> {
         let held_back = held_back.iter().map(|name| workspace.get(name).unwrap().id()).collect();
         Plan::create(PlanInput {
             workspace,
-            notes,
+            changes,
             held_back: &held_back,
             ecosystem_of: &|_| &Fake,
         })
@@ -234,11 +236,11 @@ mod tests {
     #[test]
     fn the_biggest_type_wins_and_reaches_every_dependent() {
         let workspace = workspace();
-        let notes = vec![
-            note(&workspace, &[("prices", "minor"), ("api", "none")], "Prices in SEK"),
-            note(&workspace, &[("prices", "patch"), ("api", "patch")], "Totals are rounded"),
+        let changes = vec![
+            change(&workspace, &[("prices", "minor"), ("api", "none")], "Prices in SEK"),
+            change(&workspace, &[("prices", "patch"), ("api", "patch")], "Totals are rounded"),
         ];
-        let plan = plan(&workspace, notes, &[]);
+        let plan = plan(&workspace, changes, &[]);
         let expected = [
             ("prices 1.1.0", 2),
             ("api 1.0.1", 1),
@@ -252,20 +254,20 @@ mod tests {
     #[test]
     fn a_project_that_is_held_back_keeps_its_notes() {
         let workspace = workspace();
-        let notes = vec![
-            note(&workspace, &[("ui", "patch")], "Fixed"),
-            note(&workspace, &[("web", "minor")], "New start page"),
+        let changes = vec![
+            change(&workspace, &[("ui", "patch")], "Fixed"),
+            change(&workspace, &[("web", "minor")], "New start page"),
         ];
-        let plan = plan(&workspace, notes, &["web"]);
+        let plan = plan(&workspace, changes, &["web"]);
         assert_eq!(describe(&plan), expect([("ui 1.0.1", 1), ("admin 1.0.1", 0)]));
-        assert_eq!(plan.notes.len(), 1);
+        assert_eq!(plan.changes.len(), 1);
     }
 
     #[test]
     fn a_note_cannot_mix_projects_that_are_held_back_with_others() {
         let workspace = workspace();
-        let notes = vec![note(&workspace, &[("ui", "patch"), ("web", "minor")], "Fixed")];
-        let plan = plan(&workspace, notes, &["web"]);
+        let changes = vec![change(&workspace, &[("ui", "patch"), ("web", "minor")], "Fixed")];
+        let plan = plan(&workspace, changes, &["web"]);
         assert_eq!(plan.problems[0].help.as_deref(), Some("Split it into two notes."));
     }
 }
