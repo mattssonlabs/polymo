@@ -1,14 +1,14 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result};
-use polymo_workspace::Version;
+use polymo_workspace::{Project, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::{Bump, Release, ReleaseNote};
 
 /// The last release of every project. It's committed, so it shows what a release was meant to
 /// include, no matter how much of it was published.
-const LEDGER_FILE: &str = ".polymo/releases.json";
+pub const LEDGER_FILE: &str = ".polymo/releases.json";
 
 /// By the text of the `ProjectId`.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -23,13 +23,20 @@ struct Entry {
 }
 
 impl Ledger {
+    /// Reads it from the content of its file, if there is one.
+    pub fn parse(content: Option<&str>) -> Result<Self> {
+        content.map_or_else(
+            || Ok(Self::default()),
+            |content| {
+                serde_json::from_str(content).with_context(|| format!("Can't read {LEDGER_FILE}"))
+            },
+        )
+    }
+
     pub fn load(root: &Path) -> Result<Self> {
         let file = root.join(LEDGER_FILE);
-        if !file.exists() {
-            return Ok(Self::default());
-        }
-        let content = fs::read_to_string(file)?;
-        serde_json::from_str(&content).with_context(|| format!("Can't read {LEDGER_FILE}"))
+        let content = file.exists().then(|| fs::read_to_string(&file)).transpose()?;
+        Self::parse(content.as_deref())
     }
 
     pub fn save(&self, root: &Path) -> Result<()> {
@@ -41,5 +48,9 @@ impl Ledger {
     pub fn add(&mut self, release: &Release) {
         let Release { project, bump, version, tag, notes } = release.clone();
         self.0.insert(project.id().to_string(), Entry { version, tag, bump, notes });
+    }
+
+    pub fn version_of(&self, project: &Project) -> Option<&Version> {
+        self.0.get(&project.id().to_string()).map(|entry| &entry.version)
     }
 }

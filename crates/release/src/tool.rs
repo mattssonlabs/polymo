@@ -1,22 +1,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
-use polymo_workspace::{EcosystemId, ProjectId, Workspace};
+use polymo_workspace::{EcosystemId, Project, ProjectId, Workspace};
 
 use crate::{
     Change, Format, Plan, Release, ValidationError, ValidationIssue,
     changelog::update_changelog,
-    interfaces::{NoteStore, Releaser},
-    ledger::Ledger,
+    interfaces::{NoteStore, Releaser, Repository, Rule, RuleInput},
+    ledger::{LEDGER_FILE, Ledger},
     plan::{PlanError, PlanInput},
 };
 
 pub struct Config {
     pub releasers: BTreeMap<EcosystemId, Box<dyn Releaser>>,
     pub notes: Box<dyn NoteStore>,
+    /// What pull requests have to follow.
+    pub rules: Vec<Box<dyn Rule>>,
+    pub repository: Box<dyn Repository>,
     pub format: Box<dyn Format>,
     /// Projects that aren't released for now. Their notes wait.
     pub hold_back: Vec<String>,
+    /// The branch that releases are made from.
+    pub main_branch: String,
 }
 
 pub struct ReleaseTool<'a> {
@@ -58,6 +63,38 @@ impl<'a> ReleaseTool<'a> {
     pub fn plan(&self) -> Result<Plan<'a>, PlanError> {
         let (changes, issues) = self.config.notes.read(self.workspace)?;
         self.create_plan(changes, issues)
+    }
+
+    fn base<'b>(&'b self, base: Option<&'b str>) -> &'b str {
+        base.unwrap_or(&self.config.main_branch)
+    }
+
+    /// Finds what has to be fixed in a pull request that goes into `base`.
+    pub fn validate(&self, base: Option<&str>) -> Result<Vec<ValidationIssue>> {
+        let Config { repository, rules, notes, .. } = self.config;
+        let base = self.base(base);
+        let before = Ledger::parse(repository.read_from(base, LEDGER_FILE)?.as_deref())?;
+        let now = Ledger::load(&self.workspace.root)?;
+        let is_new = |project: &&Project| {
+            let version = now.version_of(project);
+            version.is_some() && version != before.version_of(project)
+        };
+        let input = RuleInput {
+            workspace: self.workspace,
+            files: repository.changed_files(base)?,
+            changes: notes.read(self.workspace)?.0,
+            releases: self.workspace.projects().filter(is_new).map(Project::id).collect(),
+            held_back: self.held_back.clone(),
+        };
+        let mut issues = match self.plan() {
+            Ok(_) => vec![],
+            Err(PlanError::Invalid(ValidationError { issues })) => issues,
+            Err(PlanError::Other(error)) => return Err(error),
+        };
+        for rule in rules {
+            issues.extend(rule.validate(&input)?);
+        }
+        Ok(issues)
     }
 
     /// Writes the new versions, changelogs and lockfiles, and removes the notes.

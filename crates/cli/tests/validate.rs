@@ -1,0 +1,60 @@
+//! What pull requests have to follow.
+
+mod support;
+
+use support::Repo;
+
+#[test]
+fn a_changed_project_needs_a_note() {
+    let repo = Repo::new();
+    repo.git("switch -q -c feature");
+    repo.write("apps/api/src/main.test.rs", "");
+    repo.commit();
+    repo.polymo_passes("release validate");
+
+    repo.write("apps/api/src/main.rs", "fn main() {}\n");
+    repo.write("packages/itoa/src/lib.rs", "pub fn b() {}\n");
+    repo.commit();
+    let output = repo.polymo_fails("release validate", "cargo:api changed, but no note");
+    assert!(output.contains("cargo:itoa changed, but no note"), "{output}");
+
+    // `none` is an answer too, for changes that don't need a release
+    repo.polymo_passes("release add api=none");
+    repo.polymo_fails("release validate", "cargo:itoa changed, but no note");
+    repo.polymo_passes("release add itoa=patch -m Faster");
+    repo.polymo_passes("release validate");
+
+    // The pull request that releases everything has no notes left
+    repo.commit();
+    repo.git("push -q origin HEAD:main");
+    repo.git("switch -q -C main");
+    repo.git("switch -q -c release");
+    repo.polymo_passes("release version");
+    repo.commit();
+    repo.polymo_passes("release validate");
+}
+
+#[test]
+fn a_note_lists_the_dependents_of_a_package() {
+    let repo = Repo::new();
+    repo.git("switch -q -c feature");
+    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.polymo_fails("release validate", "one.md doesn't list cargo:api");
+    repo.note("one", "prices: minor\napi: none", "Prices in SEK");
+    repo.polymo_passes("release validate");
+
+    // Nothing is released here, so there's nobody to tell
+    repo.note("two", "prices: none", "Refactored");
+    repo.polymo_passes("release validate");
+}
+
+#[test]
+fn an_app_can_be_kept_from_depending_on_the_code_of_a_library() {
+    let repo = Repo::new();
+    repo.write("polymo.toml", "release.rules = [\"published-code-is-installed\"]\n");
+    repo.replace("apps/api/Cargo.toml", "\"1.0\"", "{ path = \"../../packages/itoa\" }");
+    repo.polymo_fails(
+        "release validate",
+        "cargo:api depends on the code of cargo:itoa in this repo.",
+    );
+}

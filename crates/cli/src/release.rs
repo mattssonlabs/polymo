@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
-use polymo_release::{Bump, Plan, ProjectBump, Release, ReleaseTool};
+use polymo_release::{Bump, Plan, ProjectBump, Release, ReleaseTool, ValidationError};
 
 use crate::config::Setup;
 
@@ -16,6 +16,12 @@ pub enum Command {
         /// What people will notice. Empty if they won't notice anything
         #[arg(short, long, default_value = "")]
         message: String,
+    },
+    /// Finds what has to be fixed in a pull request, like a missing note
+    Validate {
+        /// What to compare with, instead of the main branch
+        #[arg(long)]
+        since: Option<String>,
     },
     /// Shows what the waiting notes will release
     Status,
@@ -41,6 +47,12 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
             };
             let bumps = changes.iter().map(parse).collect::<Result<Vec<_>>>()?;
             println!("{}", config.notes.add(&workspace, &bumps, message.trim())?);
+        }
+        Command::Validate { since } => {
+            let issues = tool.validate(since.as_deref())?;
+            if !issues.is_empty() {
+                return Err(ValidationError { issues }.into());
+            }
         }
         Command::Status => {
             let Plan { releases, .. } = tool.plan()?;
