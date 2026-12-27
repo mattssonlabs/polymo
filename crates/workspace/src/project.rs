@@ -1,5 +1,6 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::Path};
 
+use anyhow::Result;
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
 
@@ -24,6 +25,12 @@ impl Project {
     pub fn id(&self) -> ProjectId {
         ProjectId::new(self.ecosystem.clone(), self.name.clone())
     }
+}
+
+/// The path of a folder in the repo, as [`Project::path`] has it. Fails if it's somewhere else.
+pub fn find_path(root: &Path, folder: &Path) -> Result<RelativePathBuf> {
+    let path = RelativePathBuf::from_path(folder.strip_prefix(root)?)?;
+    Ok(if path.as_str().is_empty() { ".".into() } else { path })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display)]
