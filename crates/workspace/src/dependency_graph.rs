@@ -7,7 +7,7 @@ use petgraph::{
     visit::Reversed,
 };
 
-/// What depends on what, by index. Doesn't know what the indexes stand for.
+/// Works with indexes, and doesn't know what they stand for.
 #[derive(Debug)]
 pub struct DependencyGraph {
     /// Points from an index to its dependencies.
@@ -15,7 +15,7 @@ pub struct DependencyGraph {
     sorted: Vec<usize>,
 }
 
-/// Indexes that depend on each other. Each depends on the next one, and the last on the first.
+/// Each index depends on the next one, and the last on the first.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Cycle(pub Vec<usize>);
 
@@ -36,23 +36,21 @@ impl DependencyGraph {
         Ok(Self { graph, sorted })
     }
 
-    /// The ones that this one depends on directly.
     pub fn dependencies_of(&self, index: usize) -> impl Iterator<Item = usize> {
         self.graph.neighbors(index)
     }
 
-    /// The ones that depend on this one directly.
     pub fn dependents_of(&self, index: usize) -> impl Iterator<Item = usize> {
         self.graph.neighbors_directed(index, Direction::Incoming)
     }
 
-    /// Every index after its dependencies.
+    /// Dependencies come first.
     pub fn sorted(&self) -> impl Iterator<Item = usize> {
         self.sorted.iter().copied()
     }
 }
 
-/// Finds the way from an index back to itself. petgraph only says that there is one.
+/// petgraph only gives one index in the cycle, so this finds the way from there back to itself.
 fn find_cycle(graph: &DiGraphMap<usize, ()>, index: usize) -> Cycle {
     let find_way = |start| astar(graph, start, |end| end == index, |_| 1, |_| 0);
     let (_, way) = graph.neighbors(index).find_map(find_way).expect("the index is in a cycle");

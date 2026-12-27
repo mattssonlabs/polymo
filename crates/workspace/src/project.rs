@@ -7,17 +7,15 @@ use crate::EcosystemId;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     pub ecosystem: EcosystemId,
-    /// What its language calls it, like `@workspace/web`. Another language can have a project with the
-    /// same name.
+    /// Another language can have a project with the same name.
     pub name: String,
-    /// Its folder, from the root of the repo. `.` for the root itself.
+    /// From the root of the repo. `.` for the root itself.
     pub path: RelativePathBuf,
-    /// `None` when the project has no version.
     pub version: Option<Version>,
     /// `None` when its manifest doesn't say.
     pub visibility: Option<Visibility>,
-    /// Other projects in the repo that its manifest lists. Leaves out the ones that only its tests
-    /// need. [`crate::Workspace::dependencies_of`] also has the ones that no manifest lists.
+    /// Only projects in this repo that its manifest lists, and not for tests alone.
+    /// [`crate::Workspace::dependencies_of`] also has the ones that no manifest lists.
     pub dependencies: Vec<ProjectId>,
 }
 
@@ -27,7 +25,6 @@ impl Project {
     }
 }
 
-/// Only one project in the repo has it. Written like `cargo:prices`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display)]
 #[display("{ecosystem}:{name}")]
 pub struct ProjectId {
@@ -41,8 +38,7 @@ impl ProjectId {
     }
 }
 
-/// A version as its language writes it. Languages have different rules for the parts and for which
-/// one is newer, so it can't be compared with `<` here.
+/// Can't be compared with `<`, because languages have different rules for which one is newer.
 #[derive(Debug, Clone, PartialEq, Eq, Display, From)]
 #[from(String, &str)]
 pub struct Version(String);
@@ -55,8 +51,6 @@ impl Version {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
-    /// For people outside the repo too, like a library in a registry.
     Public,
-    /// Only used in the repo, like an app.
     Private,
 }
