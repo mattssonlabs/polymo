@@ -181,6 +181,11 @@ impl Workspace {
         if same.count() > 1 { project.id().to_string() } else { project.name.to_string() }
     }
 
+    /// Where a project's folder is on this computer.
+    pub fn absolute_path_of(&self, project: &Project) -> PathBuf {
+        project.path.to_logical_path(&self.root)
+    }
+
     /// The project that a file belongs to. More than one if they share a folder.
     pub fn owners_of(&self, file: &RelativePath) -> Vec<&Project> {
         let depth = |project: &Project| project.path.normalize().components().count();
@@ -312,6 +317,16 @@ mod tests {
         let workspace = load();
         assert_eq!(names(workspace.owners_of("apps/web/src/index.ts".as_ref())), ["web"]);
         assert_eq!(names(workspace.owners_of("apps/website/index.ts".as_ref())), [] as [&str; 0]);
+    }
+
+    #[test]
+    fn knows_where_a_project_is_on_this_computer() {
+        let projects =
+            vec![project("node", "site", ".", &[]), project("node", "ui", "packages/ui", &[])];
+        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        let find = |name| workspace.absolute_path_of(workspace.get(name).unwrap());
+        assert_eq!(find("site"), Path::new("/repo"));
+        assert_eq!(find("ui"), Path::new("/repo/packages/ui"));
     }
 
     #[test]
