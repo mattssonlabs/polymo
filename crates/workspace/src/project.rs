@@ -6,7 +6,8 @@ use crate::EcosystemId;
 /// Something in the repo with its own manifest, like an app or a library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
-    pub id: ProjectId,
+    pub ecosystem: EcosystemId,
+    pub name: ProjectName,
     /// Its folder, from the root of the repo. `.` for the root itself.
     pub path: RelativePathBuf,
     /// `None` when the project has no version.
@@ -15,6 +16,12 @@ pub struct Project {
     pub visibility: Option<Visibility>,
     /// Only other projects in the repo. Leaves out the ones that only its tests need.
     pub dependencies: Vec<ProjectId>,
+}
+
+impl Project {
+    pub fn id(&self) -> ProjectId {
+        ProjectId::new(self.ecosystem.clone(), self.name.clone())
+    }
 }
 
 /// What a language calls a project, like `@workspace/web`. Another language can have a project with
@@ -33,8 +40,14 @@ impl ProjectName {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display)]
 #[display("{ecosystem}:{name}")]
 pub struct ProjectId {
-    pub ecosystem: EcosystemId,
-    pub name: ProjectName,
+    ecosystem: EcosystemId,
+    name: ProjectName,
+}
+
+impl ProjectId {
+    pub fn new(ecosystem: EcosystemId, name: ProjectName) -> Self {
+        Self { ecosystem, name }
+    }
 }
 
 /// A version as its language writes it. Languages have different rules for the parts and for which
