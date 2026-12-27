@@ -78,7 +78,11 @@ public = ["packages/dates"]
 main-branch = "main"
 hold-back = ["admin"]
 rules = ["changes-have-notes", "notes-list-dependents", "published-code-is-installed"]
-targets = ["git-tag", "github-release"]
+targets = [
+    { name = "deploy", projects = ["apps/web"], command = ["pnpm", "run", "deploy"] },
+    "git-tag",
+    "github-release",
+]
 ```
 
 ## How it's built
@@ -89,7 +93,7 @@ targets = ["git-tag", "github-release"]
 | [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
 | [`crates/release`](crates/release) | A release planner with semantic versioning and automatic bumps for dependents |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git, GitHub and the note format |
+| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and commands |
 | [`crates/support`](crates/support) | Running programs and editing manifests |
 | [`crates/cli`](crates/cli) | The command line, where [config.rs](crates/cli/src/config.rs) puts the parts together |
 

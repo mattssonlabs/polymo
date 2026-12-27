@@ -35,6 +35,11 @@ fn prepare() -> (Repo, Server) {
 index-url = "{url}/pypi/simple"
 publish-url = "{url}/pypi/legacy/"
 
+[release]
+targets = [
+    {{ name = "deploy", projects = ["apps/jobs"], command = ["sh", "-c", "echo $POLYMO_VERSION >> ../../../deployed"] }},
+    "git-tag",
+]
 "#
         ),
     );
@@ -66,6 +71,7 @@ fn expect_everything(repo: &Repo, server: &Server) {
         "python/pydates@1.1.0",
     ];
     assert_eq!(repo.tags(), expected);
+    assert_eq!(repo.read("../deployed"), "1.0.1\n");
 }
 
 #[test]
@@ -94,9 +100,9 @@ fn continues_a_release_that_failed_halfway() {
 
     let output = repo.polymo_fails("release publish", "cargo/itoa@1.1.0 on crates.io: failed");
     assert!(output.contains("cargo/itoa@1.1.0 on git tag: skipped"), "{output}");
-    // An app isn't released while one of its dependencies isn't
+    // An app isn't deployed while one of its dependencies isn't released
     let skipped =
-        "python/jobs@1.0.1 on git tag: skipped, because python/pydates@1.1.0 failed on PyPI";
+        "python/jobs@1.0.1 on deploy: skipped, because python/pydates@1.1.0 failed on PyPI";
     assert!(output.contains(skipped), "{output}");
     // What has nothing to do with the failures goes on
     assert!(output.contains("node/ms@2.2.0 on npm: published"), "{output}");
