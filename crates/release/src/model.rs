@@ -1,6 +1,6 @@
 use std::{error::Error, fmt};
 
-use polymo_workspace::Project;
+use polymo_workspace::{Project, Version};
 use serde::{Deserialize, Serialize};
 
 /// How big a change is for the users, from smallest to biggest.
@@ -55,7 +55,7 @@ pub struct Change<'a> {
 pub struct Release<'a> {
     pub project: &'a Project,
     pub bump: Bump,
-    pub version: String,
+    pub version: Version,
     pub tag: String,
     /// The texts of the notes that list this project.
     pub texts: Vec<Text>,
