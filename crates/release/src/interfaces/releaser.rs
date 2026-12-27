@@ -5,7 +5,7 @@ use anyhow::Result;
 use crate::{Problem, Release, VersionScheme};
 
 /// What a language has to implement for its projects to be released.
-pub trait ReleaseEcosystem {
+pub trait Releaser {
     /// Writes the new versions, everything in the repo that refers to them, and the lockfile. Gets
     /// only the releases of this ecosystem.
     fn write_versions(&self, root: &Path, releases: &[&Release]) -> Result<()>;
