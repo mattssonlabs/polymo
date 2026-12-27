@@ -81,6 +81,20 @@ targets = [
 ]
 ```
 
+### Add a language or a rule
+
+A script in any language can add one, without compiling anything:
+
+```toml
+[scripts]
+elixir = { command = ["python3", "tools/elixir.py"] }
+
+[release]
+rules = ["changes-have-notes", { command = ["python3", "tools/my_rule.py"] }]
+```
+
+Polymo starts the script for each question, with JSON on its standard input like `{ "protocol": 1, "method": "findProjects" }`, and reads the answer as JSON. The questions are described in [ecosystem.rs](crates/integrations/scripts/src/ecosystem.rs) and [rule.rs](crates/integrations/scripts/src/rule.rs), and [scripts.rs](crates/cli/tests/scripts.rs) has a small example of both.
+
 ## How it's built
 
 | Folder | What's in it |
@@ -88,7 +102,7 @@ targets = [
 | [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
 | [`crates/release`](crates/release) | Polymo Release. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and commands |
+| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and scripts |
 | [`crates/support`](crates/support) | What several of those need, like running programs |
 | [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages, registries and hosts there are |
 

@@ -988,6 +988,8 @@ dependencies = [
  "polymo-release",
  "polymo-support",
  "polymo-workspace",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

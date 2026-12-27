@@ -68,10 +68,11 @@ pub struct Text {
 }
 
 /// Something that people have to fix, unlike a bug or a program that fails.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Problem {
     pub message: String,
     /// What to do about it.
+    #[serde(default)]
     pub help: String,
 }
 

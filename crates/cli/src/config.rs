@@ -21,7 +21,7 @@ use polymo_release::{
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
     targets::{ForgeRelease, GitTag},
 };
-use polymo_scripts::CommandTarget;
+use polymo_scripts::{CommandTarget, ScriptEcosystem, ScriptRule};
 use polymo_workspace::{DeclaredLinks, Ecosystem, LinkSource, Workspace};
 use serde::Deserialize;
 
@@ -33,6 +33,8 @@ const FILE: &str = "polymo.toml";
 struct File {
     /// Built-in ones by name.
     ecosystems: Vec<BuiltInEcosystem>,
+    /// Languages that Polymo doesn't know, by name.
+    scripts: BTreeMap<String, Script>,
     /// Links between languages, which no manifest has.
     uses: BTreeMap<String, Vec<String>>,
     go: GoSettings,
@@ -49,6 +51,12 @@ enum BuiltInEcosystem {
     Python,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Script {
+    command: Vec<String>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct GoSettings {
@@ -59,13 +67,20 @@ struct GoSettings {
 #[serde(rename_all = "kebab-case", default, deny_unknown_fields)]
 struct ReleaseSettings {
     notes: String,
-    rules: Vec<BuiltInRule>,
+    rules: Vec<RuleSetting>,
     targets: Vec<TargetSetting>,
     /// Files that can never go live.
     ignore: Vec<String>,
     hold_back: Vec<String>,
     main_branch: String,
     release_branch: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RuleSetting {
+    BuiltIn(BuiltInRule),
+    Script(Script),
 }
 
 #[derive(Deserialize)]
@@ -95,6 +110,7 @@ impl Default for File {
         use BuiltInEcosystem::{Cargo, Go, Node, Python};
         Self {
             ecosystems: vec![Node, Cargo, Go, Python],
+            scripts: BTreeMap::new(),
             uses: BTreeMap::new(),
             go: GoSettings::default(),
             python: Index::default(),
@@ -107,7 +123,10 @@ impl Default for ReleaseSettings {
     fn default() -> Self {
         Self {
             notes: Changesets::default().folder,
-            rules: vec![BuiltInRule::ChangesHaveNotes, BuiltInRule::NotesListUsers],
+            rules: vec![
+                RuleSetting::BuiltIn(BuiltInRule::ChangesHaveNotes),
+                RuleSetting::BuiltIn(BuiltInRule::NotesListUsers),
+            ],
             targets: vec![TargetSetting::BuiltIn(BuiltInTarget::GitTag)],
             ignore: vec!["**/*.test.*".into()],
             hold_back: vec![],
@@ -145,7 +164,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     } else {
         File::default()
     };
-    let File { ecosystems, uses, go, python, release } = file;
+    let File { ecosystems, scripts, uses, go, python, release } = file;
     let mut all: Vec<Box<dyn ReleaseEcosystem>> = vec![];
     for ecosystem in ecosystems {
         all.push(match ecosystem {
@@ -155,12 +174,20 @@ pub fn load(folder: &Path) -> Result<Setup> {
             BuiltInEcosystem::Python => Box::new(Python { index: python.clone() }),
         });
     }
+    for (id, Script { command }) in scripts {
+        all.push(Box::new(ScriptEcosystem::new(id, command)));
+    }
     let mut rules: Vec<Box<dyn Rule>> = vec![];
     for rule in release.rules {
         rules.push(match rule {
-            BuiltInRule::ChangesHaveNotes => Box::new(ChangesHaveNotes::new(&release.ignore)?),
-            BuiltInRule::NotesListUsers => Box::new(NotesListUsers),
-            BuiltInRule::PublishedCodeIsInstalled => Box::new(PublishedCodeIsInstalled),
+            RuleSetting::BuiltIn(BuiltInRule::ChangesHaveNotes) => {
+                Box::new(ChangesHaveNotes::new(&release.ignore)?)
+            }
+            RuleSetting::BuiltIn(BuiltInRule::NotesListUsers) => Box::new(NotesListUsers),
+            RuleSetting::BuiltIn(BuiltInRule::PublishedCodeIsInstalled) => {
+                Box::new(PublishedCodeIsInstalled)
+            }
+            RuleSetting::Script(Script { command }) => Box::new(ScriptRule { command }),
         });
     }
     let targets = release.targets.into_iter().map(|target| -> Box<dyn Target> {
