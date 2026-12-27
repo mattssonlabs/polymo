@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::{Problem, Release, VersionScheme};
+use crate::{Release, ValidationIssue, VersionScheme};
 
 /// Releases the projects of one language.
 pub trait Releaser {
@@ -12,5 +12,5 @@ pub trait Releaser {
     fn version_scheme(&self) -> &dyn VersionScheme;
 
     /// Finds what stops a project from getting its new version.
-    fn validate_release(&self, root: &Path, release: &Release) -> Result<Vec<Problem>>;
+    fn validate_release(&self, root: &Path, release: &Release) -> Result<Vec<ValidationIssue>>;
 }

@@ -8,7 +8,8 @@ use polymo_workspace::{EcosystemId, Project, ProjectId, Workspace};
 use thiserror::Error;
 
 use crate::{
-    Bump, Change, Problem, ProjectBump, Release, ReleaseNote, ValidationError, interfaces::Releaser,
+    Bump, Change, ProjectBump, Release, ReleaseNote, ValidationError, ValidationIssue,
+    interfaces::Releaser,
 };
 
 #[derive(Debug)]
@@ -35,10 +36,10 @@ pub struct PlanInput<'a, 'b> {
 impl<'a> Plan<'a> {
     pub fn create(input: PlanInput<'a, '_>) -> Result<Self, PlanError> {
         let PlanInput { workspace, changes, held_back, releasers } = input;
-        let mut problems = vec![];
+        let mut issues = vec![];
 
-        let released_changes = changes_to_release(changes, held_back, &mut problems);
-        problems.extend(find_missing_versions(&released_changes));
+        let released_changes = changes_to_release(changes, held_back, &mut issues);
+        issues.extend(find_missing_versions(&released_changes));
         let mut bumps = find_bumps(&released_changes);
         add_dependents(&mut bumps, workspace, held_back);
 
@@ -50,7 +51,7 @@ impl<'a> Plan<'a> {
             let releaser = releasers.get(&project.ecosystem);
             let releaser = releaser.expect("every ecosystem should have a releaser");
             let Ok(version) = releaser.version_scheme().next(current, *bump) else {
-                problems.push(Problem::new(format!(
+                issues.push(ValidationIssue::new(format!(
                     "{} has the version {current}, which can't be increased.",
                     project.id()
                 )));
@@ -63,11 +64,11 @@ impl<'a> Plan<'a> {
                 version,
                 notes: find_release_notes(&released_changes, project),
             };
-            problems.extend(releaser.validate_release(&workspace.root, &release)?);
+            issues.extend(releaser.validate_release(&workspace.root, &release)?);
             releases.push(release);
         }
-        if !problems.is_empty() {
-            return Err(ValidationError(problems).into());
+        if !issues.is_empty() {
+            return Err(ValidationError { issues }.into());
         }
         Ok(Self { releases, released_changes })
     }
@@ -77,7 +78,7 @@ impl<'a> Plan<'a> {
 fn changes_to_release<'a>(
     changes: Vec<Change<'a>>,
     held_back: &BTreeSet<ProjectId>,
-    problems: &mut Vec<Problem>,
+    issues: &mut Vec<ValidationIssue>,
 ) -> Vec<Change<'a>> {
     let mut ready = vec![];
     for change in changes {
@@ -92,26 +93,26 @@ fn changes_to_release<'a>(
                 change.file,
                 names.join(" and "),
             );
-            problems.push(Problem::new(message).with_help("Split it into two notes."));
+            issues.push(ValidationIssue::new(message).with_help("Split it into two notes."));
         }
     }
     ready
 }
 
-fn find_missing_versions(changes: &[Change]) -> Vec<Problem> {
-    let mut problems = vec![];
+fn find_missing_versions(changes: &[Change]) -> Vec<ValidationIssue> {
+    let mut issues = vec![];
     for change in changes {
         let projects = change.bumps.iter().map(|ProjectBump { project, .. }| project);
         for project in projects.filter(|project| project.version.is_none()) {
             let id = project.id();
             let message = format!("{} lists {id}, which has no version.", change.file);
-            problems.push(Problem::new(message).with_help(format!(
+            issues.push(ValidationIssue::new(message).with_help(format!(
                 "Add one to its manifest in {}, or remove it from the note.",
                 project.path
             )));
         }
     }
-    problems
+    issues
 }
 
 /// The biggest bump that the changes have for each project.
@@ -179,7 +180,11 @@ mod tests {
             &SemanticVersions
         }
 
-        fn validate_release(&self, _root: &Path, _release: &Release) -> Result<Vec<Problem>> {
+        fn validate_release(
+            &self,
+            _root: &Path,
+            _release: &Release,
+        ) -> Result<Vec<ValidationIssue>> {
             Ok(vec![])
         }
     }
