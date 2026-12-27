@@ -138,12 +138,6 @@ impl Workspace {
         find_project(&self.projects, reference)
     }
 
-    /// The shortest name that `get` finds this project by.
-    pub fn name_of(&self, project: &Project) -> String {
-        let same = self.projects().filter(|other| other.name == project.name);
-        if same.count() > 1 { project.id().to_string() } else { project.name.clone() }
-    }
-
     pub fn absolute_path_of(&self, project: &Project) -> PathBuf {
         project.path.to_logical_path(&self.root)
     }
@@ -338,7 +332,6 @@ Remove one of these dependencies, or move what they share into another project."
         assert_eq!(error, "dates can be cargo:dates or node:dates. Write which one.");
         let found = workspace.get("node:dates").unwrap();
         assert_eq!(found, workspace.get("packages/dates").unwrap());
-        assert_eq!(workspace.name_of(found), "node:dates");
     }
 
     #[test]
