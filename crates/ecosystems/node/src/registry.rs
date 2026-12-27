@@ -17,13 +17,13 @@ impl Target for Npm {
     }
 
     fn accepts(&self, project: &Project) -> bool {
-        project.published
+        project.is_published()
     }
 
     fn has(&self, release: &Release, context: &TargetContext) -> Result<bool> {
         let folder = release.project.folder(context.root);
         let version = format!("{}@{}", release.project.name, release.version);
-        let registry = Manifest::read(&folder)?.publish_config.registry;
+        let registry = Manifest::read(&folder)?.publish_config.and_then(|config| config.registry);
         let registry = registry.map(|url| format!("--registry={url}"));
         // Uses npm's own settings, for example to sign in to a private registry
         let view = Run::new("npm", &folder).args(["view", &version, "version", "--json"]);

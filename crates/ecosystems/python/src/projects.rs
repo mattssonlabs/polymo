@@ -37,6 +37,14 @@ struct Metadata {
 #[serde(default)]
 struct Tool {
     uv: Uv,
+    polymo: Polymo,
+}
+
+/// Python has no setting that says a project is published, only one that says it isn't.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Polymo {
+    published: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -107,6 +115,8 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
         let mut local = manifest.local_sources();
         local.extend(shared.iter().cloned());
         let Some(project) = manifest.project else { continue };
+        // The official way to keep a project off PyPI, which refuses it
+        let is_private = project.classifiers.iter().any(|name| name.starts_with("Private ::"));
         let optional = project.optional_dependencies.values().flatten();
         let used = project.dependencies.iter().chain(optional).map(|used| get_name(used));
         let path = folder.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
@@ -116,8 +126,7 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
             name: normalize_name(&project.name),
             uses: used.filter(|name| local.contains(name)).collect(),
             version: project.version,
-            // The official way to keep a project off PyPI, which refuses it
-            published: !project.classifiers.iter().any(|name| name.starts_with("Private ::")),
+            published: if is_private { Some(false) } else { manifest.tool.polymo.published },
         });
     }
     Ok(projects)

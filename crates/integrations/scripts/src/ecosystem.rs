@@ -20,7 +20,7 @@ use crate::ask;
 /// | `isPublished` | `release` | `true` or `false` |
 /// | `publish` | `release` | Anything |
 ///
-/// The last two are only asked for projects that are `published`.
+/// The last two are only asked for projects that are `published`, which is `false` if it's left out.
 pub struct ScriptEcosystem {
     id: String,
     registry: ScriptRegistry,
@@ -55,7 +55,12 @@ impl Ecosystem for ScriptEcosystem {
     }
 
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>> {
-        ask(&self.registry.command, root, "findProjects", json!({}))
+        let mut projects: Vec<Project> =
+            ask(&self.registry.command, root, "findProjects", json!({}))?;
+        for project in &mut projects {
+            project.published.get_or_insert(false);
+        }
+        Ok(projects)
     }
 }
 
@@ -83,7 +88,7 @@ impl Target for ScriptRegistry {
     }
 
     fn accepts(&self, project: &Project) -> bool {
-        project.published
+        project.is_published()
     }
 
     fn has(&self, release: &Release, context: &TargetContext) -> Result<bool> {

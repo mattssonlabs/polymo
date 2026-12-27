@@ -35,6 +35,10 @@ impl ReleaseEcosystem for Cargo {
         Some(&registry::CratesIo)
     }
 
+    fn published_help(&self) -> &'static str {
+        "Set `publish` to true or false in its Cargo.toml."
+    }
+
     fn find_problem(
         &self,
         root: &Path,

@@ -15,17 +15,14 @@ use toml_edit::{DocumentMut, Item, TableLike};
 
 use crate::metadata;
 
-fn read_version(manifest: &Path) -> Result<Option<Item>> {
+/// Reads a field under `[package]`.
+pub fn read_field(manifest: &Path, name: &str) -> Result<Option<Item>> {
     let document: DocumentMut = fs::read_to_string(manifest)?.parse()?;
-    Ok(document.get("package").and_then(|package| package.get("version")).cloned())
-}
-
-pub fn has_version(manifest: &Path) -> Result<bool> {
-    Ok(read_version(manifest)?.is_some())
+    Ok(document.get("package").and_then(|package| package.get(name)).cloned())
 }
 
 pub fn find_problem(root: &Path, project: &Project) -> Result<Option<String>> {
-    let version = read_version(&project.folder(root).join("Cargo.toml"))?;
+    let version = read_field(&project.folder(root).join("Cargo.toml"), "version")?;
     let is_shared = version.is_some_and(|version| !version.is_str());
     Ok(is_shared.then(|| {
         format!(

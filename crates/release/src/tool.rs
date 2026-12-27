@@ -80,7 +80,21 @@ impl<'a> ReleaseTool<'a> {
         let (notes, mut problems) = self.config.notes.read(self.workspace)?;
         let mut plan = self.create_plan(notes)?;
         problems.append(&mut plan.problems);
+        problems.extend(self.find_unclear());
         Ok(Plan { problems, ..plan })
+    }
+
+    /// Most languages publish a project that doesn't say anything, so an app where someone forgot to
+    /// turn that off would be uploaded. An upload can't be taken back.
+    fn find_unclear(&self) -> impl Iterator<Item = Problem> {
+        let projects = self.workspace.projects().iter();
+        let unclear = |project: &&Project| project.version.is_some() && project.published.is_none();
+        projects.filter(unclear).map(|project| {
+            Problem::new(
+                format!("{} doesn't say if it's published.", self.workspace.name_of(project)),
+                self.ecosystem_of(project).published_help(),
+            )
+        })
     }
 
     fn base<'b>(&'b self, base: Option<&'b str>) -> &'b str {

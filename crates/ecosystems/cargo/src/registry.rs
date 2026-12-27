@@ -26,7 +26,7 @@ impl Target for CratesIo {
     }
 
     fn accepts(&self, project: &Project) -> bool {
-        project.published
+        project.is_published()
     }
 
     fn has(&self, release: &Release, context: &TargetContext) -> Result<bool> {

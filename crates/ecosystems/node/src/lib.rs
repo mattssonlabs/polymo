@@ -35,6 +35,10 @@ impl ReleaseEcosystem for Node {
         Some(&registry::Npm)
     }
 
+    fn published_help(&self) -> &'static str {
+        "Set `private` to true or false in its package.json."
+    }
+
     fn lockfile(&self) -> Option<&dyn Lockfile> {
         Some(&lockfile::PnpmLock)
     }

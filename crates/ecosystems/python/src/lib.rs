@@ -44,6 +44,10 @@ impl ReleaseEcosystem for Python {
         Some(&self.index)
     }
 
+    fn published_help(&self) -> &'static str {
+        "Set `published` to true or false under `[tool.polymo]` in its pyproject.toml."
+    }
+
     fn lockfile(&self) -> Option<&dyn Lockfile> {
         Some(&lockfile::UvLock)
     }

@@ -79,7 +79,7 @@ pub fn find_projects(root: &Path, published: &[String]) -> Result<Vec<Project>> 
                 ecosystem: String::new(),
                 name: names[module].clone(),
                 version: Some(read_version(root, path)?),
-                published: published.contains(path),
+                published: Some(published.contains(path)),
                 uses: used
                     .iter()
                     .filter(|used| *used != module)

@@ -43,7 +43,7 @@ impl Rule for ChangesHaveNotes {
                 return Some("changed".into());
             }
             // A lockfile isn't part of what others install, so it only matters for the rest
-            let updates = change.updates.get(project).filter(|_| !project.published)?;
+            let updates = change.updates.get(project).filter(|_| !project.is_published())?;
             let more = match updates.len().saturating_sub(3) {
                 0 => String::new(),
                 more => format!(" and {more} more"),

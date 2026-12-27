@@ -5,7 +5,7 @@ use polymo_support::Run;
 use polymo_workspace::Project;
 use serde::Deserialize;
 
-use crate::manifest::has_version;
+use crate::manifest::read_field;
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -58,14 +58,20 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
     packages
         .iter()
         .map(|package| {
+            let has = |field| {
+                Ok::<_, anyhow::Error>(read_field(&package.manifest_path, field)?.is_some())
+            };
+            let is_published =
+                package.publish.as_ref().is_none_or(|registries| !registries.is_empty());
             let path = package.folder().strip_prefix(root)?.to_string_lossy().replace('\\', "/");
             Ok(Project {
                 path: if path.is_empty() { ".".into() } else { path },
                 ecosystem: String::new(),
                 name: package.name.clone(),
                 // Cargo says 0.0.0 for a crate without a version
-                version: has_version(&package.manifest_path)?.then(|| package.version.clone()),
-                published: package.publish.as_ref().is_none_or(|registries| !registries.is_empty()),
+                version: has("version")?.then(|| package.version.clone()),
+                // Cargo publishes a crate that doesn't say anything
+                published: has("publish")?.then_some(is_published),
                 uses: package.dependencies.iter().filter_map(find_used).collect(),
             })
         })

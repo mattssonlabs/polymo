@@ -13,8 +13,8 @@ impl Rule for PublishedCodeIsInstalled {
     fn check(&self, change: &PullRequestChange) -> Result<Vec<Problem>> {
         let workspace = change.workspace;
         let mut problems = vec![];
-        for library in workspace.projects().iter().filter(|project| project.published) {
-            for user in workspace.users_of(library).filter(|user| !user.published) {
+        for library in workspace.projects().iter().filter(|project| project.is_published()) {
+            for user in workspace.users_of(library).filter(|user| !user.is_published()) {
                 let (user, library) = (workspace.name_of(user), workspace.name_of(library));
                 problems.push(Problem::new(
                     format!("{user} uses the code of {library} in this repo."),

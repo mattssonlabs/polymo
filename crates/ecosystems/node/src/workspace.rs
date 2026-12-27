@@ -88,7 +88,7 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
             ecosystem: String::new(),
             name: manifest.name.clone()?,
             version: manifest.version.clone(),
-            published: !manifest.private,
+            published: manifest.published(),
             uses: dependencies
                 .filter_map(|(_, name, range)| find_used(path, name, range))
                 .collect(),

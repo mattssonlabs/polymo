@@ -56,7 +56,7 @@ impl Target for Index {
     }
 
     fn accepts(&self, project: &Project) -> bool {
-        project.published
+        project.is_published()
     }
 
     fn has(&self, release: &Release, _context: &TargetContext) -> Result<bool> {

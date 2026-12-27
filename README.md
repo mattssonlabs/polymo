@@ -29,12 +29,23 @@ Only the projects in the list get the text. A project that uses a changed one in
 | Command | What it does |
 | --- | --- |
 | `polymo release add` | Adds a note |
-| `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes |
+| `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes. Also fails if a project doesn't say whether it's published |
 | `polymo release preview` | Shows the release notes that a pull request adds, or comments them with `--comment <number>` |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 | `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
 | `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
+
+### Which projects are published
+
+Most languages publish a project unless it says otherwise. Polymo wants every project with a version to say it, so that an app isn't uploaded because someone forgot a setting:
+
+| Language | Where | Published | Not published |
+| --- | --- | --- | --- |
+| JavaScript and TypeScript | `package.json` | `"private": false`, or any `publishConfig` | `"private": true` |
+| Rust | `Cargo.toml` | `publish = true`, or a list of registries | `publish = false` |
+| Python | `pyproject.toml` | `published = true` under `[tool.polymo]` | `published = false` under `[tool.polymo]`, or a `Private ::` classifier |
+| Go | `polymo.toml` | Listed in `published` under `[go]` | Everything else |
 
 ### When publishing fails halfway
 

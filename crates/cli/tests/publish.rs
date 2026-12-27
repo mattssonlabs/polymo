@@ -19,7 +19,7 @@ fn prepare() -> (Repo, Server) {
         &format!("\"access\": \"public\", \"registry\": \"{url}/npm/\""),
     );
     repo.write(".npmrc", &format!("//{address}/npm/:_authToken=test\n"));
-    repo.replace("packages/itoa/Cargo.toml", "license", "publish = [\"fake\"]\nlicense");
+    repo.replace("packages/itoa/Cargo.toml", "publish = true", "publish = [\"fake\"]");
     repo.write(
         ".cargo/config.toml",
         &format!("[registries.fake]\nindex = \"sparse+{url}/cargo/\"\n"),

@@ -18,8 +18,8 @@ type Dependencies = BTreeMap<String, String>;
 pub struct Manifest {
     pub name: Option<String>,
     pub version: Option<String>,
-    pub private: bool,
-    pub publish_config: PublishConfig,
+    pub private: Option<bool>,
+    pub publish_config: Option<PublishConfig>,
     pub dependencies: Dependencies,
     pub dev_dependencies: Dependencies,
     pub optional_dependencies: Dependencies,
@@ -36,6 +36,12 @@ impl Manifest {
         let file = folder.join("package.json");
         let read = || Ok::<_, anyhow::Error>(serde_json::from_str(&fs::read_to_string(&file)?)?);
         read().with_context(|| format!("Can't read {}", file.display()))
+    }
+
+    /// npm publishes a project that doesn't say anything. One with `publishConfig` is meant for it.
+    pub fn published(&self) -> Option<bool> {
+        let is_private = self.private.or(self.publish_config.as_ref().map(|_| false));
+        is_private.map(|is_private| !is_private)
     }
 
     /// Everything that can end up in the project, by the name of the field. Bundlers also include

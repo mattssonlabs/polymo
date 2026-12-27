@@ -14,9 +14,9 @@ pub struct Project {
     pub name: String,
     /// `None` when the project has no version, and so is never released.
     pub version: Option<String>,
-    /// Whether people outside the repo can install it.
+    /// Whether people outside the repo can install it. `None` when it doesn't say.
     #[serde(default)]
-    pub published: bool,
+    pub published: Option<bool>,
     /// The names of projects in the same ecosystem whose code in this repo ends up in this
     /// project. A project that uses a version from a registry, or only uses the code in its
     /// tests, isn't listed.
@@ -28,6 +28,11 @@ impl Project {
     /// Identifies it in a repo where several languages have the same name, like `cargo:prices`.
     pub fn key(&self) -> String {
         format!("{}:{}", self.ecosystem, self.name)
+    }
+
+    /// A project that doesn't say it is never uploaded by accident.
+    pub fn is_published(&self) -> bool {
+        self.published == Some(true)
     }
 
     pub fn folder(&self, root: &Path) -> PathBuf {

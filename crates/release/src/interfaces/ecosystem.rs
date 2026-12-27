@@ -29,6 +29,12 @@ pub trait ReleaseEcosystem: Ecosystem {
         None
     }
 
+    /// How a project says if it's published, for when it doesn't. Only for ecosystems that find
+    /// projects where `published` is `None`.
+    fn published_help(&self) -> &'static str {
+        ""
+    }
+
     /// The git tag of a version, for when tools in this ecosystem expect a certain one.
     fn tag(&self, project: &Project, version: &str) -> String {
         format!("{}@{version}", project.name)
