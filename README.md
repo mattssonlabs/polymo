@@ -2,7 +2,22 @@
 
 Tools for repositories with projects in several languages.
 
-**This is early work.** It isn't ready for others to use, nothing is published yet, and anything can change.
+**This is early work.** It isn't ready for others to use, and anything can change. There are only early builds.
+
+## Install
+
+[Releases](https://github.com/mattssonlabs/polymo/releases) have builds for Linux and macOS, for x86-64 and ARM. Every build is a single program called `polymo`.
+
+[proto](https://moonrepo.dev/proto) can install it, with this in `.prototools`:
+
+```toml
+polymo = "0.0.0"
+
+[plugins.tools]
+polymo = "https://github.com/mattssonlabs/polymo/releases/download/v0.0.0/proto-plugin.toml"
+```
+
+Polymo runs each language's own tools, so those need to be installed too.
 
 ## Polymo Release
 

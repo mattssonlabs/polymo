@@ -1,0 +1,20 @@
+# Lets proto (https://moonrepo.dev/proto) install Polymo from its GitHub releases.
+name = "Polymo"
+type = "cli"
+
+[resolve]
+git-url = "https://github.com/mattssonlabs/polymo"
+
+[install]
+download-url = "https://github.com/mattssonlabs/polymo/releases/download/v{version}/{download_file}"
+checksum-url = "https://github.com/mattssonlabs/polymo/releases/download/v{version}/checksums.txt"
+
+[platform.linux]
+archs = ["x86_64", "aarch64"]
+download-file = "polymo-{arch}-unknown-linux-musl.tar.gz"
+exe-path = "polymo"
+
+[platform.macos]
+archs = ["x86_64", "aarch64"]
+download-file = "polymo-{arch}-apple-darwin.tar.gz"
+exe-path = "polymo"
