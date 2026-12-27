@@ -9,7 +9,7 @@ use relative_path::RelativePath;
 
 use crate::{
     Dependency, DependencySource, Ecosystem, Project,
-    graph::{Cycle, Graph},
+    dependency_graph::{Cycle, DependencyGraph},
 };
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
@@ -39,7 +39,7 @@ pub struct Workspace {
     pub root: PathBuf,
     projects: Vec<Project>,
     /// Uses the index that a project has in `projects`.
-    graph: Graph,
+    dependency_graph: DependencyGraph,
 }
 
 impl Workspace {
@@ -109,7 +109,7 @@ impl Workspace {
                 dependencies.insert((indexes[&dependent.id()], indexes[&dependency.id()]));
             }
         }
-        let graph = Graph::new(projects.len(), &dependencies).map_err(|Cycle(indexes)| {
+        let explain = |Cycle(indexes)| {
             let ids: Vec<_> =
                 indexes.iter().map(|index| projects[*index].id().to_string()).collect();
             anyhow!(
@@ -117,8 +117,10 @@ impl Workspace {
                 ids.join(" depends on "),
                 ids[0],
             )
-        })?;
-        Ok(Self { root, projects, graph })
+        };
+        let dependency_graph =
+            DependencyGraph::new(projects.len(), &dependencies).map_err(explain)?;
+        Ok(Self { root, projects, dependency_graph })
     }
 
     /// Every project, sorted by folder.
@@ -129,7 +131,8 @@ impl Workspace {
     /// The projects that depend on this one directly.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.projects.iter().position(|other| other == project);
-        let dependents = index.into_iter().flat_map(|index| self.graph.dependents_of(index));
+        let dependents =
+            index.into_iter().flat_map(|index| self.dependency_graph.dependents_of(index));
         dependents.map(|index| &self.projects[index])
     }
 
@@ -160,7 +163,7 @@ impl Workspace {
 
     /// Every project after its dependencies.
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
-        self.graph.sorted().map(|index| &self.projects[index]).collect()
+        self.dependency_graph.sorted().map(|index| &self.projects[index]).collect()
     }
 }
 

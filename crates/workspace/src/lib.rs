@@ -1,8 +1,8 @@
 //! What every part of Polymo builds on: the projects in a repo, and how they depend on each other.
 
 mod dependencies;
+mod dependency_graph;
 mod ecosystem;
-mod graph;
 mod project;
 mod workspace;
 
