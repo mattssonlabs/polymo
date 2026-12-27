@@ -49,7 +49,7 @@ impl Workspace {
                 .collect();
             searches
                 .into_iter()
-                .map(|search| search.join().expect("finding projects doesn't panic"))
+                .map(|search| search.join().expect("finding projects shouldn't panic"))
                 .collect::<Vec<_>>()
         });
         let mut projects = vec![];
