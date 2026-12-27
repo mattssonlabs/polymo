@@ -6,9 +6,7 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Project, ProjectId, Workspace};
 
-use crate::{
-    Bump, Change, Problem, ProjectBump, Release, ReleaseNote, interfaces::ReleaseEcosystem,
-};
+use crate::{Bump, Change, Problem, ProjectBump, Release, ReleaseNote, interfaces::Releaser};
 
 pub struct Plan<'a> {
     /// In the order they have to be published, so dependencies come first.
@@ -22,12 +20,12 @@ pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
     pub changes: Vec<Change<'a>>,
     pub held_back: &'b BTreeSet<ProjectId>,
-    pub ecosystem_of: &'b dyn Fn(&Project) -> &'b dyn ReleaseEcosystem,
+    pub releaser_of: &'b dyn Fn(&Project) -> &'b dyn Releaser,
 }
 
 impl<'a> Plan<'a> {
     pub fn create(input: PlanInput<'a, '_>) -> Result<Self> {
-        let PlanInput { workspace, changes, held_back, ecosystem_of } = input;
+        let PlanInput { workspace, changes, held_back, releaser_of } = input;
         let mut problems = vec![];
 
         let changes = changes_to_release(changes, held_back, &mut problems);
@@ -40,8 +38,8 @@ impl<'a> Plan<'a> {
             let (Some(bump), Some(current)) = (bumps.get(&project.id()), &project.version) else {
                 continue;
             };
-            let ecosystem = ecosystem_of(project);
-            let Ok(version) = ecosystem.version_scheme().next(current, *bump) else {
+            let releaser = releaser_of(project);
+            let Ok(version) = releaser.version_scheme().next(current, *bump) else {
                 problems.push(Problem::new(format!(
                     "{} has the version {current}, which can't be increased.",
                     project.id()
@@ -55,7 +53,7 @@ impl<'a> Plan<'a> {
                 version,
                 notes: find_release_notes(&changes, project),
             };
-            problems.extend(ecosystem.validate_release(&workspace.root, &release)?);
+            problems.extend(releaser.validate_release(&workspace.root, &release)?);
             releases.push(release);
         }
         Ok(Self { releases, changes, problems })
@@ -159,7 +157,7 @@ mod tests {
     /// A language where nothing has to be read or written.
     struct Fake;
 
-    impl ReleaseEcosystem for Fake {
+    impl Releaser for Fake {
         fn write_versions(&self, _root: &Path, _releases: &[&Release]) -> Result<()> {
             Ok(())
         }
@@ -218,7 +216,7 @@ mod tests {
             workspace,
             changes,
             held_back: &held_back,
-            ecosystem_of: &|_| &Fake,
+            releaser_of: &|_| &Fake,
         })
         .unwrap()
     }

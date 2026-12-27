@@ -1,3 +1,3 @@
-mod ecosystem;
+mod releaser;
 
-pub use ecosystem::ReleaseEcosystem;
+pub use releaser::Releaser;
