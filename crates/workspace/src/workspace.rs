@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::PathBuf, thread};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    thread,
+};
 
 use anyhow::{Context, Result, anyhow, bail};
 use relative_path::RelativePath;
@@ -87,14 +91,14 @@ impl Workspace {
                 );
             }
         }
-        let mut dependencies = vec![];
+        let mut dependencies = BTreeSet::new();
         for (index, project) in projects.iter().enumerate() {
             for id in &project.dependencies {
                 // Python projects can list themselves, to combine their optional dependencies
                 if let Some(dependency) = indexes.get(id)
                     && *dependency != index
                 {
-                    dependencies.push((index, *dependency));
+                    dependencies.insert((index, *dependency));
                 }
             }
         }
@@ -102,10 +106,10 @@ impl Workspace {
             for Dependency { dependent, dependency } in
                 source.find_dependencies(&root, &projects)?
             {
-                dependencies.push((indexes[&dependent.id()], indexes[&dependency.id()]));
+                dependencies.insert((indexes[&dependent.id()], indexes[&dependency.id()]));
             }
         }
-        let graph = Graph::new(projects.len(), dependencies).map_err(|Cycle(indexes)| {
+        let graph = Graph::new(projects.len(), &dependencies).map_err(|Cycle(indexes)| {
             let ids: Vec<_> =
                 indexes.iter().map(|index| projects[*index].id().to_string()).collect();
             anyhow!(

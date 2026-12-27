@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 derive_more.workspace = true
+petgraph.workspace = true
 relative-path.workspace = true
 
 [lints]
