@@ -51,3 +51,47 @@ fn an_old_commit_leaves_the_pull_request_alone() {
     assert!(output.starts_with("The main branch has newer commits"), "{output}");
     assert_eq!(server.changes().len(), 0);
 }
+
+#[test]
+fn keeps_one_comment_up_to_date() {
+    let (repo, server) = prepare();
+    repo.git("switch -q -c feature");
+    repo.note("one", "itoa: patch", "Fixed");
+    repo.polymo_passes("release preview --comment 7");
+    repo.note("one", "itoa: patch", "Fixed it");
+    repo.polymo_passes("release preview --comment 7");
+    let changes = server.changes();
+    assert_eq!(changes[0].0, "POST issues/7/comments");
+    assert_eq!(changes[1].0, "POST issues/comments/3");
+    assert!(changes[1].1["body"].as_str().unwrap().contains("- Fixed it"));
+}
+
+#[test]
+fn creates_a_release_page_once() {
+    let (repo, server) = prepare();
+    repo.write("polymo.toml", "release.targets = [\"git-tag\", \"github-release\"]\n");
+    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.commit();
+    repo.polymo_passes("release version");
+    repo.commit();
+    repo.polymo_passes("release publish");
+    repo.polymo_passes("release publish");
+    let changes = server.changes();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].1["tag_name"], "cargo/prices@1.1.0");
+    assert_eq!(changes[0].1["body"], "### Minor Changes\n\n- Prices in SEK");
+    assert_eq!(changes[1].1["tag_name"], "cargo/api@1.0.1");
+}
+
+#[test]
+fn stops_when_the_token_is_not_allowed_to_see_the_repo() {
+    let (mut repo, server) = prepare();
+    repo.set_env("GITHUB_REPOSITORY", "example/hidden");
+    repo.write("polymo.toml", "release.targets = [\"git-tag\", \"github-release\"]\n");
+    repo.note("one", "prices: minor", "Prices in SEK");
+    repo.commit();
+    repo.polymo_passes("release version");
+    repo.commit();
+    repo.polymo_fails("release publish", "the token isn't allowed to see it");
+    assert_eq!(server.changes(), []);
+}

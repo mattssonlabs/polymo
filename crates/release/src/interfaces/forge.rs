@@ -6,6 +6,13 @@ pub trait Forge {
     fn save_pull_request(&self, pull_request: &PullRequest) -> Result<String>;
 
     fn close_pull_request(&self, branch: &str) -> Result<()>;
+
+    /// Writes a comment, or replaces the one it wrote before.
+    fn save_comment(&self, pull_request: u64, text: &str) -> Result<()>;
+
+    fn has_release(&self, tag: &str) -> Result<bool>;
+
+    fn create_release(&self, tag: &str, notes: &str) -> Result<()>;
 }
 
 pub struct PullRequest<'a> {

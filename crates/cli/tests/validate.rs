@@ -46,6 +46,11 @@ fn a_note_lists_the_dependents_of_a_package() {
     // Nothing is released here, so there's nobody to tell
     repo.note("two", "prices: none", "Refactored");
     repo.polymo_passes("release validate");
+
+    let preview = repo.polymo_passes("release preview");
+    assert!(preview.contains("No user-facing changes in `cargo:api`. Is that right?"));
+    let section = "### `cargo:prices` (minor)\n\n#### Minor Changes\n\n- Prices in SEK\n";
+    assert!(preview.contains(section), "{preview}");
 }
 
 #[test]
@@ -72,4 +77,13 @@ fn a_project_has_to_say_if_it_is_public() {
 
     repo.replace("packages/itoa/Cargo.toml", "license", "publish = false\nlicense");
     repo.polymo_passes("release validate");
+}
+
+#[test]
+fn a_preview_says_which_notes_are_wrong() {
+    let repo = Repo::new();
+    repo.note("one", "cargo:prices: huge", "Prices in SEK");
+    repo.commit();
+    let preview = repo.polymo_passes("release preview");
+    assert!(preview.starts_with("**Fix this to see the release notes:**\n\n- .changeset/one.md: "));
 }
