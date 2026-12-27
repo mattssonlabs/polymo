@@ -1,7 +1,4 @@
-use std::{
-    cmp::Ordering,
-    path::{Path, PathBuf},
-};
+use std::cmp::Ordering;
 
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
@@ -26,11 +23,6 @@ pub struct Project {
 impl Project {
     pub fn id(&self) -> ProjectId {
         ProjectId { ecosystem: self.ecosystem.clone(), name: self.name.clone() }
-    }
-
-    /// Where its folder is on this computer, given where the repo is.
-    pub fn absolute_path(&self, root: &Path) -> PathBuf {
-        self.path.to_logical_path(root)
     }
 
     /// What tells it apart from other projects in the repo, and what they're sorted by.
