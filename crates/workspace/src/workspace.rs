@@ -16,7 +16,7 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
         projects.iter().filter(|project| matches(project)).collect()
     };
     let mut found = find(&|project| {
-        project.id.name.as_str() == reference || project.id.to_string() == reference
+        project.name.as_str() == reference || project.id().to_string() == reference
     });
     if found.is_empty() {
         found = find(&|project| project.path == reference);
@@ -25,7 +25,7 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
         [project] => Ok(project),
         [] => bail!("There's no project called {reference}."),
         _ => {
-            let ids: Vec<_> = found.iter().map(|project| project.id.to_string()).collect();
+            let ids: Vec<_> = found.iter().map(|project| project.id().to_string()).collect();
             bail!("{reference} can be {}. Write which one.", ids.join(" or "))
         }
     }
@@ -100,7 +100,7 @@ impl Workspace {
             for project in &found {
                 if let Some(version) = &project.version {
                     ecosystem.validate_version(version).with_context(|| {
-                        format!("{} has the version {version}, which isn't valid", project.id)
+                        format!("{} has the version {version}, which isn't valid", project.id())
                     })?;
                 }
             }
@@ -114,15 +114,15 @@ impl Workspace {
         mut projects: Vec<Project>,
         sources: &[Box<dyn DependencySource>],
     ) -> Result<Self> {
-        projects.sort_by(|a, b| (&a.path, &a.id).cmp(&(&b.path, &b.id)));
+        projects.sort_by_cached_key(|project| (project.path.clone(), project.id()));
         let mut indexes = BTreeMap::new();
         for (index, project) in projects.iter().enumerate() {
-            if let Some(other) = indexes.insert(&project.id, index) {
+            if let Some(other) = indexes.insert(project.id(), index) {
                 bail!(
                     "{} and {} are both called {}. Rename one of them.",
                     projects[other].path,
                     project.path,
-                    project.id,
+                    project.id(),
                 );
             }
         }
@@ -141,12 +141,12 @@ impl Workspace {
             for Dependency { dependent, dependency } in
                 source.find_dependencies(&root, &projects)?
             {
-                dependents[indexes[&dependency.id]].insert(indexes[&dependent.id]);
+                dependents[indexes[&dependency.id()]].insert(indexes[&dependent.id()]);
             }
         }
         let sorted = sort_by_dependency(&dependents).map_err(|Cycle(indexes)| {
             let ids: Vec<_> =
-                indexes.iter().map(|index| projects[*index].id.to_string()).collect();
+                indexes.iter().map(|index| projects[*index].id().to_string()).collect();
             anyhow!(
                 "{} depends on {}. Projects can't depend on each other in a circle. Move what they share into another project.",
                 ids.join(" depends on "),
@@ -163,7 +163,7 @@ impl Workspace {
 
     /// The projects that depend on this one directly.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
-        let index = self.projects.iter().position(|other| other.id == project.id);
+        let index = self.projects.iter().position(|other| other == project);
         index
             .into_iter()
             .flat_map(|index| &self.dependents[index])
@@ -177,8 +177,8 @@ impl Workspace {
 
     /// The shortest name that `get` finds this project by.
     pub fn name_of(&self, project: &Project) -> String {
-        let same = self.projects.iter().filter(|other| other.id.name == project.id.name);
-        if same.count() > 1 { project.id.to_string() } else { project.id.name.to_string() }
+        let same = self.projects.iter().filter(|other| other.name == project.name);
+        if same.count() > 1 { project.id().to_string() } else { project.name.to_string() }
     }
 
     /// Where a project's folder is on this computer.
@@ -209,13 +209,16 @@ mod tests {
     use crate::{DeclaredDependencies, EcosystemId, ProjectId, Version, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, dependencies: &[&str]) -> Project {
-        let id = |name: &str| ProjectId { ecosystem: ecosystem.into(), name: name.into() };
         Project {
-            id: id(name),
+            ecosystem: ecosystem.into(),
+            name: name.into(),
             path: path.into(),
             version: Some("1.0.0".into()),
             visibility: Some(Visibility::Private),
-            dependencies: dependencies.iter().map(|name| id(name)).collect(),
+            dependencies: dependencies
+                .iter()
+                .map(|name| ProjectId::new(ecosystem.into(), (*name).into()))
+                .collect(),
         }
     }
 
@@ -232,7 +235,7 @@ mod tests {
     }
 
     fn names<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Vec<&'a str> {
-        projects.into_iter().map(|project| project.id.name.as_str()).collect()
+        projects.into_iter().map(|project| project.name.as_str()).collect()
     }
 
     #[test]
