@@ -1,5 +1,3 @@
-//! The projects in a repo, and how they depend on each other.
-
 mod ecosystem;
 mod project;
 mod workspace;
