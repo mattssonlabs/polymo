@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result};
+use polymo_workspace::Workspace;
 use serde::{Deserialize, Serialize};
 
 use crate::{Bump, Release, Text};
@@ -50,5 +51,23 @@ impl Ledger {
 
     pub fn version_of(&self, key: &str) -> Option<&str> {
         self.0.get(key).map(|entry| entry.version.as_str())
+    }
+
+    /// Every release, in the order they have to be published. Leaves out projects that no longer
+    /// exist.
+    pub fn releases<'a>(&self, workspace: &'a Workspace) -> Vec<Release<'a>> {
+        let projects = workspace.sorted_by_use().into_iter();
+        projects
+            .filter_map(|project| {
+                let Entry { version, tag, bump, texts } = self.0.get(&project.key())?;
+                Some(Release {
+                    project,
+                    bump: *bump,
+                    version: version.clone(),
+                    tag: tag.clone(),
+                    texts: texts.clone(),
+                })
+            })
+            .collect()
     }
 }

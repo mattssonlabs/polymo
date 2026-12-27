@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
 /// Something in the repo with its own manifest, like an app or a library.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct Project {
     /// Its folder, relative to the root of the repo. `.` for the root itself.
     pub path: String,

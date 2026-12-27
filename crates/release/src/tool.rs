@@ -7,11 +7,14 @@ use anyhow::{Context, Result};
 use polymo_workspace::{Project, Workspace};
 
 use crate::{
-    Format, Note, Plan, Problem, Problems, Release,
+    Format, LEDGER_FILE, Note, Outcome, Plan, Problem, Problems, Published, Release,
     changelog::update_changelog,
-    interfaces::{NoteStore, PullRequestChange, ReleaseEcosystem, Repository, Rule},
-    ledger::{LEDGER_FILE, Ledger},
+    interfaces::{
+        NoteStore, PullRequestChange, ReleaseEcosystem, Repository, Rule, Target, TargetContext,
+    },
+    ledger::Ledger,
     plan::PlanInput,
+    publish::{PublishInput, publish},
 };
 
 /// Everything Polymo Release depends on, which the caller chooses.
@@ -20,6 +23,8 @@ pub struct Config {
     pub notes: Box<dyn NoteStore>,
     /// What pull requests have to follow.
     pub rules: Vec<Box<dyn Rule>>,
+    /// Where every release goes, in this order.
+    pub targets: Vec<Box<dyn Target>>,
     pub repository: Box<dyn Repository>,
     pub format: Box<dyn Format>,
     /// Projects that aren't released for now. Their notes wait.
@@ -45,6 +50,11 @@ impl<'a> ReleaseTool<'a> {
         let mut ecosystems = self.config.ecosystems.iter();
         let found = ecosystems.find(|ecosystem| ecosystem.id() == project.ecosystem);
         found.expect("the workspace was loaded with the same ecosystems").as_ref()
+    }
+
+    fn targets_of(&self, project: &Project) -> Vec<&'a dyn Target> {
+        let targets = self.config.targets.iter().map(AsRef::as_ref);
+        targets.filter(|target| target.accepts(project)).collect()
     }
 
     fn create_plan(&self, notes: Vec<Note<'a>>) -> Result<Plan<'a>> {
@@ -153,5 +163,73 @@ impl<'a> ReleaseTool<'a> {
             ledger.save(root)?;
         }
         self.config.notes.remove(self.workspace, notes)
+    }
+
+    /// Whether the current commit is the one that wrote the latest versions.
+    pub fn is_release(&self) -> Result<bool> {
+        let last = self.config.repository.last_commit_of(LEDGER_FILE)?;
+        Ok(last.is_some() && last == Some(self.config.repository.current_commit()?))
+    }
+
+    /// Publishes every release that isn't everywhere yet. Returns whether all of them are now.
+    pub fn publish(&self, dry_run: bool, on_result: &mut dyn FnMut(&Published)) -> Result<bool> {
+        let repository = &self.config.repository;
+        let releases = Ledger::load(&self.workspace.root)?.releases(self.workspace);
+        if releases.is_empty() {
+            return Ok(true);
+        }
+        Problems::check(self.find_publish_problems(&releases)?)?;
+        let mut is_complete = true;
+        let input = PublishInput {
+            workspace: self.workspace,
+            releases: &releases,
+            targets_of: &|project| self.targets_of(project),
+            context: TargetContext {
+                root: &self.workspace.root,
+                commit: &repository.current_commit()?,
+                repository: repository.as_ref(),
+            },
+            dry_run,
+        };
+        publish(&input, &mut |result| {
+            is_complete &= matches!(result.outcome, Outcome::There | Outcome::Published);
+            on_result(result);
+        });
+        Ok(is_complete)
+    }
+
+    /// Makes sure that what gets published is exactly what the release says.
+    fn find_publish_problems(&self, releases: &[Release]) -> Result<Vec<Problem>> {
+        let repository = &self.config.repository;
+        // Another commit can have changes that no version or release note mentions
+        if !self.is_release()? {
+            return Ok(vec![match repository.last_commit_of(LEDGER_FILE)? {
+                Some(commit) => Problem::new(
+                    format!("The latest release is commit {commit}, which isn't this one."),
+                    "Check out that commit first.",
+                ),
+                None => Problem::new(
+                    format!("{LEDGER_FILE} isn't committed."),
+                    "Commit the release first.",
+                ),
+            }]);
+        }
+        if repository.has_uncommitted_changes()? {
+            let help = "Commit or remove them first.";
+            return Ok(vec![Problem::new("There are uncommitted changes.", help)]);
+        }
+        let mismatches = releases
+            .iter()
+            .filter(|release| release.project.version.as_ref() != Some(&release.version));
+        Ok(mismatches
+            .map(|Release { project, version, .. }| {
+                let name = self.workspace.name_of(project);
+                let actual = project.version.as_deref().unwrap_or("without a version");
+                Problem::new(
+                    format!("{name} is {actual}, but was released as {version}."),
+                    "Only change versions with a note.",
+                )
+            })
+            .collect())
     }
 }

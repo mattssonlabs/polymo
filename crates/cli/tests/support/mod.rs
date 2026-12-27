@@ -109,6 +109,12 @@ impl Repo {
         assert!(text.contains(reason), "expected {reason:?} in:\n{text}");
         text
     }
+
+    /// The tags on the server, sorted by name.
+    pub fn tags(&self) -> Vec<String> {
+        let refs = self.git("ls-remote --tags origin");
+        refs.lines().map(|line| line.split_once("refs/tags/").unwrap().1.to_string()).collect()
+    }
 }
 
 fn copy(from: &Path, to: &Path) {

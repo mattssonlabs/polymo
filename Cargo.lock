@@ -345,6 +345,7 @@ dependencies = [
  "polymo-release",
  "polymo-workspace",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
 ]
@@ -407,6 +408,7 @@ name = "polymo-workspace"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "serde",
 ]
 
 [[package]]

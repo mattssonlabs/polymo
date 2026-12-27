@@ -11,8 +11,9 @@ use polymo_changesets::Changesets;
 use polymo_git::Git;
 use polymo_release::{
     ByType, Config,
-    interfaces::{ReleaseEcosystem, Rule},
+    interfaces::{ReleaseEcosystem, Rule, Target},
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
+    targets::GitTag,
 };
 use polymo_workspace::{Ecosystem, Workspace};
 use serde::Deserialize;
@@ -39,6 +40,7 @@ enum BuiltInEcosystem {
 struct ReleaseSettings {
     notes: String,
     rules: Vec<BuiltInRule>,
+    targets: Vec<BuiltInTarget>,
     /// Files that can never go live.
     ignore: Vec<String>,
     hold_back: Vec<String>,
@@ -53,6 +55,12 @@ enum BuiltInRule {
     PublishedCodeIsInstalled,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum BuiltInTarget {
+    GitTag,
+}
+
 impl Default for File {
     fn default() -> Self {
         use BuiltInEcosystem::Cargo;
@@ -65,6 +73,7 @@ impl Default for ReleaseSettings {
         Self {
             notes: Changesets::default().folder,
             rules: vec![BuiltInRule::ChangesHaveNotes, BuiltInRule::NotesListUsers],
+            targets: vec![BuiltInTarget::GitTag],
             ignore: vec!["**/*.test.*".into()],
             hold_back: vec![],
             main_branch: "main".into(),
@@ -114,13 +123,19 @@ pub fn load(folder: &Path) -> Result<Setup> {
             BuiltInRule::PublishedCodeIsInstalled => Box::new(PublishedCodeIsInstalled),
         });
     }
+    let targets = release.targets.into_iter().map(|target| -> Box<dyn Target> {
+        match target {
+            BuiltInTarget::GitTag => Box::new(GitTag),
+        }
+    });
     Ok(Setup {
         root: root.into(),
         release: Config {
             ecosystems: all,
             notes: Box::new(Changesets { folder: release.notes }),
             rules,
-            repository: Box::new(Git { root: root.into() }),
+            targets: targets.collect(),
+            repository: Box::new(Git { root: root.into(), remote: "origin".into() }),
             format: Box::new(ByType),
             hold_back: release.hold_back,
             main_branch: release.main_branch,

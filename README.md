@@ -6,7 +6,7 @@ Tools for repositories with projects in several languages.
 
 ## Polymo Release
 
-Turns notes about changes into new versions and changelogs. It works for Rust projects in a Cargo workspace, and it finds them by itself.
+Turns notes about changes into new versions, changelogs and tags. It works for Rust projects in a Cargo workspace, and it finds them by itself.
 
 A pull request adds a note, in the same format as [Changesets](https://changesets.dev):
 
@@ -32,6 +32,13 @@ Only the projects in the list get the text. A project that uses a changed one in
 | `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
+| `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
+
+### When publishing fails halfway
+
+Run `polymo release publish` again on the same commit. It asks the Git server what's already there, and only does the rest. If a project fails, the projects that use it wait, and everything else goes on.
+
+`.polymo/releases.json` has the last release of every project. It's what `publish` works from, so nothing is published that wasn't in a release.
 
 ### Settings
 

@@ -5,16 +5,20 @@
 
 pub mod interfaces;
 pub mod rules;
+pub mod targets;
 
 mod changelog;
 mod ledger;
 mod model;
 mod plan;
+mod publish;
 mod tool;
 mod versions;
 
 pub use changelog::{ByType, Format};
+pub use ledger::LEDGER_FILE;
 pub use model::{Bump, Change, Note, Problem, Problems, Release, Text};
 pub use plan::Plan;
+pub use publish::{Outcome, Published};
 pub use tool::{Config, ReleaseTool};
 pub use versions::{SemanticVersions, VersionScheme};

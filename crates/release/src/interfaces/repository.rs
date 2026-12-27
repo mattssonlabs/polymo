@@ -7,4 +7,16 @@ pub trait Repository {
 
     /// A file's content at the point where the current branch left `base`, if it existed.
     fn read_from(&self, base: &str, file: &str) -> Result<Option<String>>;
+
+    fn has_uncommitted_changes(&self) -> Result<bool>;
+
+    fn current_commit(&self) -> Result<String>;
+
+    /// The latest commit on the current branch that changed a file.
+    fn last_commit_of(&self, file: &str) -> Result<Option<String>>;
+
+    /// Asks the server, because a local copy can be missing refs.
+    fn has_ref(&self, name: &str) -> Result<bool>;
+
+    fn push_ref(&self, name: &str, commit: &str) -> Result<()>;
 }
