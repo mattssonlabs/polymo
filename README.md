@@ -36,7 +36,12 @@ Only the projects in the list get the text. Every project has an id with its lan
 | `polymo release validate` | Fails if a pull request changes a project without a note, or if a project doesn't say whether it's public or private |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
+| `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
 | `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
+
+### Before merging the release pull request
+
+Make sure it's up to date with the main branch. If something else was merged after `polymo release pull-request` last ran, that change goes out with the release, but its note only shows up in the next one. Most Git hosts have a setting that requires a branch to be up to date before it's merged.
 
 ### Public and private projects
 
@@ -71,13 +76,13 @@ rules = ["changes-have-notes", "notes-list-dependents", "published-code-is-insta
 | [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
 | [`crates/release`](crates/release) | A release planner with semantic versioning and automatic bumps for dependents |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | Git and the note format |
+| [`crates/integrations`](crates/integrations) | Git, GitHub and the note format |
 | [`crates/support`](crates/support) | Running programs and editing manifests |
 | [`crates/cli`](crates/cli) | The command line, where [config.rs](crates/cli/src/config.rs) puts the parts together |
 
 ## Work on it
 
-The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io.
+The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io and GitHub.
 
 ```sh
 cargo test --workspace

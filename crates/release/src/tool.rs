@@ -1,16 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use polymo_workspace::{EcosystemId, Project, ProjectId, Version, Workspace};
 
 use crate::{
     Change, Format, LEDGER_FILE, Outcome, Plan, Published, Release, ValidationError,
     ValidationIssue,
     changelog::update_changelog,
-    interfaces::{NoteStore, Releaser, Repository, Rule, RuleInput, Target, TargetContext},
+    interfaces::{
+        Forge, NoteStore, PullRequest, Releaser, Repository, Rule, RuleInput, Target, TargetContext,
+    },
     ledger::Ledger,
     plan::{PlanError, PlanInput},
     publish::{PublishInput, publish},
+    text::describe_releases,
 };
 
 pub struct Config {
@@ -21,11 +24,25 @@ pub struct Config {
     /// Where every release goes after its ecosystem's registry, in this order.
     pub targets: Vec<Box<dyn Target>>,
     pub repository: Box<dyn Repository>,
+    pub forge: Option<Box<dyn Forge>>,
     pub format: Box<dyn Format>,
     /// Projects that aren't released for now. Their notes wait.
     pub hold_back: Vec<String>,
     /// The branch that releases are made from.
     pub main_branch: String,
+    /// The branch of the pull request that collects what will be released.
+    pub release_branch: String,
+}
+
+/// What happened to the pull request that collects what will be released.
+pub enum PullRequestUpdate {
+    Saved {
+        url: String,
+    },
+    /// It's closed, if there was one.
+    NothingToRelease,
+    /// The main branch has newer commits, so it stays as it was.
+    Outdated,
 }
 
 pub struct ReleaseTool<'a> {
@@ -155,6 +172,35 @@ impl<'a> ReleaseTool<'a> {
             ledger.save(root)?;
         }
         self.config.notes.remove(self.workspace, changes)
+    }
+
+    /// Creates or updates the pull request that releases everything when it's merged.
+    pub fn save_pull_request(&self) -> Result<PullRequestUpdate> {
+        let Config { repository, release_branch, main_branch, format, .. } = self.config;
+        // Someone can continue an old release after more was merged, and the pull request is newer
+        if repository.is_behind(main_branch)? {
+            return Ok(PullRequestUpdate::Outdated);
+        }
+        let forge = self.forge()?;
+        let Plan { releases, released_changes } = self.plan()?;
+        if releases.is_empty() {
+            forge.close_pull_request(release_branch)?;
+            return Ok(PullRequestUpdate::NothingToRelease);
+        }
+        repository.push_branch(release_branch, "Release", &mut || {
+            self.write(&releases, &released_changes)
+        })?;
+        let url = forge.save_pull_request(&PullRequest {
+            branch: release_branch,
+            base: main_branch,
+            title: "Release",
+            body: &describe_releases(&releases, format.as_ref()),
+        })?;
+        Ok(PullRequestUpdate::Saved { url })
+    }
+
+    fn forge(&self) -> Result<&dyn Forge> {
+        self.config.forge.as_deref().context("The config has no forge, like GitHub.")
     }
 
     /// Whether the current commit is the one that wrote the latest versions.
