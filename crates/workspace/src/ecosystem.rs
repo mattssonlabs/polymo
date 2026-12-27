@@ -1,8 +1,9 @@
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 use anyhow::Result;
+use derive_more::{Display, From};
 
-use crate::{EcosystemId, Project};
+use crate::Project;
 
 /// A language and its package manager. Every part of Polymo needs to find projects. What only one
 /// part needs is added in that part, like `ReleaseEcosystem`.
@@ -11,4 +12,15 @@ pub trait Ecosystem: Send + Sync {
 
     /// Finds this ecosystem's projects in the repo. Empty when the repo doesn't use it.
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>>;
+}
+
+/// Which language a project is in, like `cargo`. Not a fixed list, because a repo can add its own.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display, From)]
+#[from(String, &'static str)]
+pub struct EcosystemId(Cow<'static, str>);
+
+impl EcosystemId {
+    pub const fn new(id: &'static str) -> Self {
+        Self(Cow::Borrowed(id))
+    }
 }

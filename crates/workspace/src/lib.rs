@@ -5,7 +5,7 @@ mod links;
 mod project;
 mod workspace;
 
-pub use ecosystem::Ecosystem;
+pub use ecosystem::{Ecosystem, EcosystemId};
 pub use links::{DeclaredLinks, Link, LinkSource};
-pub use project::{EcosystemId, Project, ProjectId, ProjectName, ProjectPath, Version, Visibility};
+pub use project::{Project, ProjectId, ProjectName, Version, Visibility};
 pub use workspace::{Workspace, find_project};
