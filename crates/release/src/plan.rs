@@ -6,7 +6,7 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Project, ProjectId, Workspace};
 
-use crate::{Bump, Note, Problem, Release, Text, interfaces::ReleaseEcosystem};
+use crate::{Bump, Note, Problem, Release, ReleaseNote, interfaces::ReleaseEcosystem};
 
 /// Which projects get a new version.
 pub struct Plan<'a> {
@@ -29,8 +29,10 @@ impl<'a> Plan<'a> {
         let PlanInput { workspace, notes, held_back, ecosystem_of } = input;
         let mut problems = vec![];
 
-        let notes = find_ready(notes, held_back, &mut problems);
-        let bumps = find_bumps(&notes, workspace, held_back, &mut problems);
+        let notes = notes_to_release(notes, held_back, &mut problems);
+        problems.extend(find_missing_versions(&notes));
+        let mut bumps = find_bumps(&notes);
+        add_dependents(&mut bumps, workspace, held_back);
 
         let mut releases = vec![];
         for project in workspace.sorted_by_dependency() {
@@ -39,32 +41,28 @@ impl<'a> Plan<'a> {
             };
             let ecosystem = ecosystem_of(project);
             let Ok(version) = ecosystem.version_scheme().next(current, *bump) else {
-                problems.push(Problem::new(
-                    format!(
-                        "{} has the version {current}, which can't be increased.",
-                        project.id()
-                    ),
-                    "",
-                ));
+                problems.push(Problem::new(format!(
+                    "{} has the version {current}, which can't be increased.",
+                    project.id()
+                )));
                 continue;
             };
-            if let Some(message) = ecosystem.find_problem(&workspace.root, project, &version)? {
-                problems.push(Problem::new(message, ""));
-            }
-            releases.push(Release {
+            let release = Release {
                 project,
                 bump: *bump,
                 tag: format!("{}@{version}", project.name),
                 version,
-                texts: find_texts(&notes, project),
-            });
+                notes: find_release_notes(&notes, project),
+            };
+            problems.extend(ecosystem.validate_release(&workspace.root, &release)?);
+            releases.push(release);
         }
         Ok(Self { releases, notes, problems })
     }
 }
 
 /// Leaves out the notes of projects that are held back.
-fn find_ready<'a>(
+fn notes_to_release<'a>(
     notes: Vec<Note<'a>>,
     held_back: &BTreeSet<ProjectId>,
     problems: &mut Vec<Problem>,
@@ -77,45 +75,53 @@ fn find_ready<'a>(
             ready.push(note);
         } else if waiting.len() < note.changes.len() {
             let names: Vec<_> = waiting.iter().map(ProjectId::to_string).collect();
-            problems.push(Problem::new(
-                format!(
-                    "{} lists {}, which is held back, together with projects that aren't.",
-                    note.file,
-                    names.join(" and "),
-                ),
-                "Split it into two notes.",
-            ));
+            let message = format!(
+                "{} lists {}, which is held back, together with projects that aren't.",
+                note.file,
+                names.join(" and "),
+            );
+            problems.push(Problem::new(message).with_help("Split it into two notes."));
         }
     }
     ready
 }
 
-fn find_bumps(
-    notes: &[Note],
-    workspace: &Workspace,
-    held_back: &BTreeSet<ProjectId>,
-    problems: &mut Vec<Problem>,
-) -> BTreeMap<ProjectId, Bump> {
-    let mut bumps = BTreeMap::new();
+fn find_missing_versions(notes: &[Note]) -> Vec<Problem> {
+    let mut problems = vec![];
     for note in notes {
-        for change in &note.changes {
-            let project = change.project;
-            if project.version.is_none() {
-                problems.push(Problem::new(
-                    format!("{} lists {}, which has no version.", note.file, project.id()),
-                    format!(
-                        "Add one to its manifest in {}, or remove it from the note.",
-                        project.path
-                    ),
-                ));
-            } else if let Some(bump) = change.bump {
-                bumps
-                    .entry(project.id())
-                    .and_modify(|current| *current = max(*current, bump))
-                    .or_insert(bump);
-            }
+        let projects = note.changes.iter().map(|change| change.project);
+        for project in projects.filter(|project| project.version.is_none()) {
+            let id = project.id();
+            let message = format!("{} lists {id}, which has no version.", note.file);
+            problems.push(Problem::new(message).with_help(format!(
+                "Add one to its manifest in {}, or remove it from the note.",
+                project.path
+            )));
         }
     }
+    problems
+}
+
+/// The biggest type that the notes have for each project.
+fn find_bumps(notes: &[Note]) -> BTreeMap<ProjectId, Bump> {
+    let mut bumps = BTreeMap::new();
+    for change in notes.iter().flat_map(|note| &note.changes) {
+        if let Some(bump) = change.bump {
+            bumps
+                .entry(change.project.id())
+                .and_modify(|current| *current = max(*current, bump))
+                .or_insert(bump);
+        }
+    }
+    bumps
+}
+
+/// A project that depends on the code of another one only gets its new version by being released too.
+fn add_dependents(
+    bumps: &mut BTreeMap<ProjectId, Bump>,
+    workspace: &Workspace,
+    held_back: &BTreeSet<ProjectId>,
+) {
     // Dependencies come first, so this also reaches the dependents of the projects it adds
     for project in workspace.sorted_by_dependency() {
         let mut dependencies = workspace.dependencies_of(project);
@@ -125,18 +131,17 @@ fn find_bumps(
             bumps.entry(project.id()).or_insert(Bump::Patch);
         }
     }
-    bumps
 }
 
-fn find_texts(notes: &[Note], project: &Project) -> Vec<Text> {
-    let mut texts = vec![];
+fn find_release_notes(notes: &[Note], project: &Project) -> Vec<ReleaseNote> {
+    let mut release_notes = vec![];
     for note in notes.iter().filter(|note| !note.text.is_empty()) {
         let own = note.changes.iter().filter(|change| change.project == project);
         for bump in own.filter_map(|change| change.bump) {
-            texts.push(Text { bump, text: note.text.clone() });
+            release_notes.push(ReleaseNote { bump, text: note.text.clone() });
         }
     }
-    texts
+    release_notes
 }
 
 #[cfg(test)]
@@ -160,6 +165,10 @@ mod tests {
 
         fn version_scheme(&self) -> &dyn VersionScheme {
             &SemanticVersions
+        }
+
+        fn validate_release(&self, _root: &Path, _release: &Release) -> Result<Vec<Problem>> {
+            Ok(vec![])
         }
     }
 
@@ -205,18 +214,18 @@ mod tests {
         .unwrap()
     }
 
-    /// Every release as `name version`, with how many texts it got.
+    /// Every release as `name version`, with how many notes it got.
     fn describe(plan: &Plan) -> BTreeMap<String, usize> {
         let releases = plan.releases.iter();
         releases
             .map(|release| {
-                (format!("{} {}", release.project.name, release.version), release.texts.len())
+                (format!("{} {}", release.project.name, release.version), release.notes.len())
             })
             .collect()
     }
 
     fn expect<const N: usize>(releases: [(&str, usize); N]) -> BTreeMap<String, usize> {
-        releases.map(|(release, texts)| (release.into(), texts)).into()
+        releases.map(|(release, notes)| (release.into(), notes)).into()
     }
 
     #[test]
@@ -254,6 +263,6 @@ mod tests {
         let workspace = workspace();
         let notes = vec![note(&workspace, &[("ui", "patch"), ("web", "minor")], "Fixed")];
         let plan = plan(&workspace, notes, &["web"]);
-        assert_eq!(plan.problems[0].help, "Split it into two notes.");
+        assert_eq!(plan.problems[0].help.as_deref(), Some("Split it into two notes."));
     }
 }

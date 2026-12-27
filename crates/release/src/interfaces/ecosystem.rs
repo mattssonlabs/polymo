@@ -1,9 +1,8 @@
 use std::path::Path;
 
 use anyhow::Result;
-use polymo_workspace::{Project, Version};
 
-use crate::{Release, VersionScheme};
+use crate::{Problem, Release, VersionScheme};
 
 /// What a language has to implement for its projects to be released.
 pub trait ReleaseEcosystem {
@@ -13,13 +12,7 @@ pub trait ReleaseEcosystem {
 
     fn version_scheme(&self) -> &dyn VersionScheme;
 
-    /// Says why a project can't get this version, for ecosystems with rules of their own about it.
-    fn find_problem(
-        &self,
-        _root: &Path,
-        _project: &Project,
-        _version: &Version,
-    ) -> Result<Option<String>> {
-        Ok(None)
-    }
+    /// Finds what stops a project from getting its new version, for languages with rules of their own
+    /// about that.
+    fn validate_release(&self, root: &Path, release: &Release) -> Result<Vec<Problem>>;
 }
