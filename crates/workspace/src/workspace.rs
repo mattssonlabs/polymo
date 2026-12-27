@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use polymo_dependencies::{Cycle, Dependency, DependencyGraph};
 use relative_path::RelativePath;
 
-use crate::{DependencySource, Ecosystem, Project, ProjectId};
+use crate::{Ecosystem, Project, ProjectId};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
@@ -37,10 +37,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Declared dependencies are the ones that no manifest can list, like a website that depends on
+    /// a Rust package. Each project is written in a way that [`find_project`] understands.
     pub fn load(
         root: PathBuf,
         ecosystems: &[&dyn Ecosystem],
-        sources: &[Box<dyn DependencySource>],
+        declared_dependencies: &BTreeMap<String, Vec<String>>,
     ) -> Result<Self> {
         let found = thread::scope(|scope| {
             let searches: Vec<_> = ecosystems
@@ -64,13 +66,13 @@ impl Workspace {
             }
             projects.extend(found);
         }
-        Self::new(root, projects, sources)
+        Self::new(root, projects, declared_dependencies)
     }
 
     pub fn new(
         root: PathBuf,
         mut projects: Vec<Project>,
-        sources: &[Box<dyn DependencySource>],
+        declared_dependencies: &BTreeMap<String, Vec<String>>,
     ) -> Result<Self> {
         projects.sort_by_cached_key(|project| (project.path.clone(), project.id()));
         let mut indexes = BTreeMap::new();
@@ -84,24 +86,22 @@ impl Workspace {
                 );
             }
         }
-        let mut dependencies = vec![];
-        for project in &projects {
-            for id in &project.dependencies {
-                // Python projects can list themselves, to combine their optional dependencies
-                if indexes.contains_key(id) && *id != project.id() {
-                    dependencies
-                        .push(Dependency { dependent: project.id(), dependency: id.clone() });
-                }
+        for project in &mut projects {
+            // Python projects can list themselves, to combine their optional dependencies
+            let own_id = project.id();
+            project.dependencies.retain(|id| *id != own_id && indexes.contains_key(id));
+        }
+        for (dependent, dependencies) in declared_dependencies {
+            let dependent = indexes[&find_project(&projects, dependent)?.id()];
+            for dependency in dependencies {
+                let id = find_project(&projects, dependency)?.id();
+                projects[dependent].dependencies.insert(id);
             }
         }
-        for source in sources {
-            for Dependency { dependent, dependency } in
-                source.find_dependencies(&root, &projects)?
-            {
-                dependencies
-                    .push(Dependency { dependent: dependent.id(), dependency: dependency.id() });
-            }
-        }
+        let dependencies = projects.iter().flat_map(|project| {
+            let ids = project.dependencies.iter().cloned();
+            ids.map(|id| Dependency { dependent: project.id(), dependency: id })
+        });
         let dependency_graph = DependencyGraph::new(projects.iter().map(Project::id), dependencies)
             .map_err(explain_cycle)?;
         Ok(Self { root, projects, indexes, dependency_graph })
@@ -112,7 +112,7 @@ impl Workspace {
         &self.projects
     }
 
-    /// Only direct ones, but also the ones that no manifest lists.
+    /// Only direct ones.
     pub fn dependencies_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         self.dependency_graph
             .dependencies_of(&project.id())
@@ -120,7 +120,7 @@ impl Workspace {
             .map(|id| self.get_by_id(id))
     }
 
-    /// Only direct ones, but also the ones that no manifest lists.
+    /// Only direct ones.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         self.dependency_graph.dependents_of(&project.id()).into_iter().map(|id| self.get_by_id(id))
     }
@@ -178,7 +178,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{DeclaredDependencies, EcosystemId, Version, Visibility};
+    use crate::{EcosystemId, Version, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, dependencies: &[&str]) -> Project {
         Project {
@@ -202,8 +202,8 @@ mod tests {
             project("node", "ui", "packages/ui", &[]),
             project("cargo", "prices", "packages/prices", &[]),
         ];
-        let declared = DeclaredDependencies(BTreeMap::from([("ui".into(), vec!["prices".into()])]));
-        Workspace::new("/repo".into(), projects, &[Box::new(declared)]).unwrap()
+        let declared = BTreeMap::from([("ui".into(), vec!["prices".into()])]);
+        Workspace::new("/repo".into(), projects, &declared).unwrap()
     }
 
     fn names<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Vec<&'a str> {
@@ -229,6 +229,19 @@ mod tests {
     }
 
     #[test]
+    fn a_project_has_its_declared_dependencies_too() {
+        let projects = vec![
+            project("node", "ui", "packages/ui", &["icons"]),
+            project("node", "icons", "packages/icons", &[]),
+            project("cargo", "prices", "packages/prices", &[]),
+        ];
+        let declared = BTreeMap::from([("ui".into(), vec!["icons".into(), "prices".into()])]);
+        let workspace = Workspace::new("/repo".into(), projects, &declared).unwrap();
+        let ids = workspace.get("ui").unwrap().dependencies.iter().map(ProjectId::to_string);
+        assert_eq!(ids.collect::<Vec<_>>(), ["cargo:prices", "node:icons"]);
+    }
+
+    #[test]
     fn puts_projects_after_their_dependencies() {
         let workspace = load();
         let sorted = names(workspace.sorted_by_dependency());
@@ -246,7 +259,8 @@ mod tests {
             project("node", "ui", "packages/ui", &["icons"]),
             project("node", "icons", "packages/icons", &["ui"]),
         ];
-        let error = Workspace::new("/repo".into(), projects, &[]).unwrap_err().to_string();
+        let error =
+            Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap_err().to_string();
         assert_eq!(
             error,
             "\
@@ -276,14 +290,15 @@ Remove one of these dependencies, or move what they share into another project."
                 bail!("It needs three parts")
             }
         }
-        let error = Workspace::load("/repo".into(), &[&Node("node".into())], &[]).unwrap_err();
+        let error =
+            Workspace::load("/repo".into(), &[&Node("node".into())], &BTreeMap::new()).unwrap_err();
         assert_eq!(error.to_string(), "node:web has the version 1.0, which isn't valid");
     }
 
     #[test]
     fn a_project_can_list_itself() {
         let projects = vec![project("python", "dates", "packages/dates", &["dates"])];
-        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
         assert_eq!(names(workspace.dependents_of(&workspace.projects()[0])), [] as [&str; 0]);
     }
 
@@ -291,7 +306,7 @@ Remove one of these dependencies, or move what they share into another project."
     fn asks_which_one_when_a_name_is_used_twice() {
         let projects = [("cargo", "crates/dates"), ("node", "packages/dates")]
             .map(|(ecosystem, path)| project(ecosystem, "dates", path, &[]));
-        let workspace = Workspace::new("/repo".into(), projects.into(), &[]).unwrap();
+        let workspace = Workspace::new("/repo".into(), projects.into(), &BTreeMap::new()).unwrap();
         let error = workspace.get("dates").unwrap_err().to_string();
         assert_eq!(error, "dates can be cargo:dates or node:dates. Write which one.");
         let found = workspace.get("node:dates").unwrap();
@@ -310,7 +325,7 @@ Remove one of these dependencies, or move what they share into another project."
     fn knows_where_a_project_is_on_this_computer() {
         let projects =
             vec![project("node", "site", ".", &[]), project("node", "ui", "packages/ui", &[])];
-        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
         let find = |name| workspace.absolute_path_of(workspace.get(name).unwrap());
         assert_eq!(find("site"), Path::new("/repo"));
         assert_eq!(find("ui"), Path::new("/repo/packages/ui"));
@@ -320,7 +335,7 @@ Remove one of these dependencies, or move what they share into another project."
     fn a_project_in_the_root_gets_the_files_of_no_other_project() {
         let projects =
             vec![project("node", "site", ".", &[]), project("node", "ui", "packages/ui", &[])];
-        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
         assert_eq!(names(workspace.owners_of("src/index.ts".as_ref())), ["site"]);
         assert_eq!(names(workspace.owners_of("packages/ui/index.ts".as_ref())), ["ui"]);
     }

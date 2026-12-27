@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
 
@@ -14,8 +16,8 @@ pub struct Project {
     pub version: Option<Version>,
     /// `None` when its manifest doesn't say.
     pub visibility: Option<Visibility>,
-    /// Only projects in this repo that its manifest lists, and not for tests alone.
-    pub dependencies: Vec<ProjectId>,
+    /// Only direct ones in this repo, and not the ones that only its tests need.
+    pub dependencies: BTreeSet<ProjectId>,
 }
 
 impl Project {
