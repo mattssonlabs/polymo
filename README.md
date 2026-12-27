@@ -34,6 +34,7 @@ Only the projects in the list get the text. Every project has an id with its lan
 | --- | --- |
 | `polymo release add` | Adds a note |
 | `polymo release validate` | Fails if a pull request changes a project without a note, or if a project doesn't say whether it's public or private |
+| `polymo release preview` | Shows the release notes that a pull request adds, or comments them with `--comment <number>` |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 | `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
@@ -66,6 +67,7 @@ Everything has a default. To change something, add a `polymo.toml` to the root o
 main-branch = "main"
 hold-back = ["admin"]
 rules = ["changes-have-notes", "notes-list-dependents", "published-code-is-installed"]
+targets = ["git-tag", "github-release"]
 ```
 
 ## How it's built

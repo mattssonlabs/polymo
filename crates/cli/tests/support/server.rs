@@ -165,17 +165,24 @@ impl Server {
         let state = self.state.lock().unwrap();
         let created = |change: &str| {
             let found = state.changes.iter().filter(|(name, _)| name == change);
-            found.map(|_| to_github_answer()).collect::<Vec<_>>()
+            found.map(|(name, body)| to_github_answer(name, body)).collect::<Vec<_>>()
         };
         match path {
+            "" => json_answer(200, &json!({ "id": 1, "name": "demo", "url": GITHUB })),
             "pulls" => json_answer(200, &json!(created("POST pulls"))),
-            _ => missing,
+            "issues/7/comments" => json_answer(200, &json!(created("POST issues/7/comments"))),
+            path => {
+                let tag = path.strip_prefix("releases/tags/").unwrap().replace("%40", "@");
+                let releases = created("POST releases");
+                let found = releases.iter().find(|release| release["tag_name"] == *tag);
+                found.map_or(missing, |release| json_answer(200, release))
+            }
         }
     }
 
     fn change_github(&self, change: String, body: &[u8]) -> Answer {
         let body = serde_json::from_slice(body).unwrap();
-        let answer = json_answer(200, &to_github_answer());
+        let answer = json_answer(200, &to_github_answer(&change, &body));
         self.state.lock().unwrap().changes.push((change, body));
         answer
     }
@@ -185,11 +192,43 @@ const GITHUB: &str = "https://github.example/demo";
 
 /// What GitHub says about something it created or changed. Only has the fields that GitHub always
 /// gives.
-fn to_github_answer() -> Value {
-    json!({
-        "id": 3, "number": 7, "url": GITHUB, "html_url": "https://github.example/pull/7",
-        "head": { "ref": "polymo/release", "sha": "1" }, "base": { "ref": "main", "sha": "2" },
-    })
+fn to_github_answer(change: &str, body: &Value) -> Value {
+    if change.contains("comments") {
+        let mut user = json!({
+            "login": "polymo", "id": 1, "node_id": "U_1", "gravatar_id": "", "type": "Bot", "site_admin": false,
+        });
+        for url in [
+            "avatar",
+            "html",
+            "followers",
+            "following",
+            "gists",
+            "starred",
+            "subscriptions",
+            "organizations",
+            "repos",
+            "events",
+            "received_events",
+        ] {
+            user[format!("{url}_url")] = json!(GITHUB);
+        }
+        user["url"] = json!(GITHUB);
+        json!({
+            "id": 3, "node_id": "IC_3", "url": GITHUB, "html_url": GITHUB, "user": user,
+            "created_at": "2026-01-01T00:00:00Z", "body": body["body"],
+        })
+    } else if change.contains("releases") {
+        json!({
+            "id": 3, "node_id": "RE_3", "url": GITHUB, "html_url": GITHUB, "assets_url": GITHUB,
+            "upload_url": GITHUB, "target_commitish": "main", "draft": false, "prerelease": false,
+            "assets": [], "tag_name": body["tag_name"], "body": body["body"],
+        })
+    } else {
+        json!({
+            "id": 3, "number": 7, "url": GITHUB, "html_url": "https://github.example/pull/7",
+            "head": { "ref": "polymo/release", "sha": "1" }, "base": { "ref": "main", "sha": "2" },
+        })
+    }
 }
 
 fn to_hash(content: &[u8]) -> String {

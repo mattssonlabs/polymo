@@ -3,8 +3,8 @@ use std::path::Path;
 use anyhow::Result;
 use polymo_workspace::Project;
 
-use super::Repository;
-use crate::Release;
+use super::{Forge, Repository};
+use crate::{Format, Release};
 
 /// Somewhere a release goes, like a registry, a git tag or a host. A release that failed halfway is
 /// continued by asking every target what it already has, so nothing is remembered in between.
@@ -27,4 +27,7 @@ pub struct TargetContext<'a> {
     /// The commit that is being released.
     pub commit: &'a str,
     pub repository: &'a dyn Repository,
+    pub forge: Option<&'a dyn Forge>,
+    /// Writes the release notes of a version.
+    pub format: &'a dyn Format,
 }

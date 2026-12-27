@@ -13,7 +13,7 @@ use polymo_release::{
     ByType, Config,
     interfaces::{Releaser, Rule, Target},
     rules::{ChangesHaveNotes, NotesListDependents, PublishedCodeIsInstalled},
-    targets::GitTag,
+    targets::{ForgeRelease, GitTag},
 };
 use polymo_workspace::{Ecosystem, Workspace};
 use relative_path::RelativePathBuf;
@@ -61,6 +61,7 @@ enum BuiltInRule {
 #[serde(rename_all = "kebab-case")]
 enum BuiltInTarget {
     GitTag,
+    GithubRelease,
 }
 
 impl Default for File {
@@ -137,6 +138,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     let targets = release.targets.into_iter().map(|target| -> Box<dyn Target> {
         match target {
             BuiltInTarget::GitTag => Box::new(GitTag),
+            BuiltInTarget::GithubRelease => Box::new(ForgeRelease),
         }
     });
     Ok(Setup {
