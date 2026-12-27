@@ -1,13 +1,12 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    thread,
-};
+use std::{collections::BTreeMap, path::PathBuf, thread};
 
 use anyhow::{Context, Result, anyhow, bail};
 use relative_path::RelativePath;
 
-use crate::{Dependency, DependencySource, Ecosystem, Project};
+use crate::{
+    Dependency, DependencySource, Ecosystem, Project,
+    graph::{Cycle, Graph},
+};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
@@ -35,45 +34,8 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
 pub struct Workspace {
     pub root: PathBuf,
     projects: Vec<Project>,
-    /// The projects that depend on each project, by index.
-    dependents: Vec<BTreeSet<usize>>,
-    /// Every project after its dependencies, by index.
-    sorted: Vec<usize>,
-}
-
-/// Projects that depend on each other, by index. Each depends on the next one, and the last on the
-/// first.
-struct Cycle(Vec<usize>);
-
-/// Puts every project after its dependencies.
-fn sort_by_dependency(dependents: &[BTreeSet<usize>]) -> Result<Vec<usize>, Cycle> {
-    fn visit(
-        index: usize,
-        dependents: &[BTreeSet<usize>],
-        path: &mut Vec<usize>,
-        sorted: &mut Vec<usize>,
-    ) -> Result<(), Cycle> {
-        if sorted.contains(&index) {
-            return Ok(());
-        }
-        if let Some(start) = path.iter().position(|other| *other == index) {
-            return Err(Cycle(path[start..].iter().rev().copied().collect()));
-        }
-        path.push(index);
-        for dependent in dependents[index].iter().rev() {
-            visit(*dependent, dependents, path, sorted)?;
-        }
-        path.pop();
-        sorted.push(index);
-        Ok(())
-    }
-
-    let mut sorted = vec![];
-    for index in (0..dependents.len()).rev() {
-        visit(index, dependents, &mut vec![], &mut sorted)?;
-    }
-    sorted.reverse();
-    Ok(sorted)
+    /// Uses the index that a project has in `projects`.
+    graph: Graph,
 }
 
 impl Workspace {
@@ -125,14 +87,14 @@ impl Workspace {
                 );
             }
         }
-        let mut dependents = vec![BTreeSet::new(); projects.len()];
+        let mut dependencies = vec![];
         for (index, project) in projects.iter().enumerate() {
             for id in &project.dependencies {
                 // Python projects can list themselves, to combine their optional dependencies
                 if let Some(dependency) = indexes.get(id)
                     && *dependency != index
                 {
-                    dependents[*dependency].insert(index);
+                    dependencies.push((index, *dependency));
                 }
             }
         }
@@ -140,10 +102,10 @@ impl Workspace {
             for Dependency { dependent, dependency } in
                 source.find_dependencies(&root, &projects)?
             {
-                dependents[indexes[&dependency.id()]].insert(indexes[&dependent.id()]);
+                dependencies.push((indexes[&dependent.id()], indexes[&dependency.id()]));
             }
         }
-        let sorted = sort_by_dependency(&dependents).map_err(|Cycle(indexes)| {
+        let graph = Graph::new(projects.len(), dependencies).map_err(|Cycle(indexes)| {
             let ids: Vec<_> =
                 indexes.iter().map(|index| projects[*index].id().to_string()).collect();
             anyhow!(
@@ -152,7 +114,7 @@ impl Workspace {
                 ids[0],
             )
         })?;
-        Ok(Self { root, projects, dependents, sorted })
+        Ok(Self { root, projects, graph })
     }
 
     /// Every project, sorted by folder.
@@ -163,10 +125,8 @@ impl Workspace {
     /// The projects that depend on this one directly.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.projects.iter().position(|other| other == project);
-        index
-            .into_iter()
-            .flat_map(|index| &self.dependents[index])
-            .map(|dependent| &self.projects[*dependent])
+        let dependents = index.into_iter().flat_map(|index| self.graph.dependents_of(index));
+        dependents.map(|index| &self.projects[index])
     }
 
     /// Finds a project like [`find_project`].
@@ -196,7 +156,7 @@ impl Workspace {
 
     /// Every project after its dependencies.
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
-        self.sorted.iter().map(|index| &self.projects[*index]).collect()
+        self.graph.sorted().map(|index| &self.projects[index]).collect()
     }
 }
 
