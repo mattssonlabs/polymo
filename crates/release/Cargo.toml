@@ -1,0 +1,16 @@
+[package]
+name = "polymo-release"
+version = "0.0.0"
+description = "A release planner with semantic versioning and automatic bumps for dependents"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-workspace.workspace = true
+relative-path.workspace = true
+semver.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
