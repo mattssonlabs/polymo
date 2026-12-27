@@ -1,4 +1,4 @@
-//! A repo with Rust projects, in a temporary folder.
+//! A repo with TypeScript and Rust, in a temporary folder.
 #![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::{

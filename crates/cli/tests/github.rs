@@ -28,7 +28,7 @@ fn keeps_one_pull_request_up_to_date() {
     let changelog = repo.git("show polymo/release:packages/prices/CHANGELOG.md");
     assert!(changelog.contains("## 1.1.0"), "{changelog}");
 
-    repo.note("two", "itoa: patch", "Fixed");
+    repo.note("two", "ms: patch", "Fixed");
     repo.commit();
     repo.polymo_passes("release pull-request");
     let changes = server.changes();
@@ -37,7 +37,7 @@ fn keeps_one_pull_request_up_to_date() {
     assert_eq!(change, "PATCH pulls/7");
     let text = body["body"].as_str().unwrap();
     assert!(text.contains("### `cargo:prices` 1.1.0\n\n#### Minor Changes\n\n- Prices in SEK\n"));
-    assert!(text.contains("### `cargo:itoa` 1.0.1"), "{text}");
+    assert!(text.contains("### `node:ms` 2.1.4"), "{text}");
 }
 
 #[test]
@@ -56,9 +56,9 @@ fn an_old_commit_leaves_the_pull_request_alone() {
 fn keeps_one_comment_up_to_date() {
     let (repo, server) = prepare();
     repo.git("switch -q -c feature");
-    repo.note("one", "itoa: patch", "Fixed");
+    repo.note("one", "ms: patch", "Fixed");
     repo.polymo_passes("release preview --comment 7");
-    repo.note("one", "itoa: patch", "Fixed it");
+    repo.note("one", "ms: patch", "Fixed it");
     repo.polymo_passes("release preview --comment 7");
     let changes = server.changes();
     assert_eq!(changes[0].0, "POST issues/7/comments");

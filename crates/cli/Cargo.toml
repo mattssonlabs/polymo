@@ -12,6 +12,7 @@ polymo-cargo.workspace = true
 polymo-changesets.workspace = true
 polymo-git.workspace = true
 polymo-github.workspace = true
+polymo-node.workspace = true
 polymo-release.workspace = true
 polymo-workspace.workspace = true
 relative-path.workspace = true
