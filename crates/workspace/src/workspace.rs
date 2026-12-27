@@ -65,7 +65,11 @@ impl Workspace {
             for project in &found {
                 if let Some(version) = &project.version {
                     ecosystem.validate_version(version).with_context(|| {
-                        format!("{} has the version {version}, which isn't valid", project.id())
+                        format!(
+                            "{} has the version {version}, which isn't valid in the {} ecosystem",
+                            project.id(),
+                            ecosystem.id(),
+                        )
                     })?;
                 }
             }
@@ -309,7 +313,10 @@ Remove one of these dependencies, or move what they share into another project."
         }
         let error =
             Workspace::load("/repo".into(), &[&Node("node".into())], &BTreeMap::new()).unwrap_err();
-        assert_eq!(error.to_string(), "node:web has the version 1.0, which isn't valid");
+        assert_eq!(
+            error.to_string(),
+            "node:web has the version 1.0, which isn't valid in the node ecosystem"
+        );
     }
 
     #[test]
