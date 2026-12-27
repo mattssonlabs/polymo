@@ -7,7 +7,7 @@ use petgraph::{
 
 /// What depends on what, by index. Doesn't know what the indexes stand for.
 #[derive(Debug)]
-pub struct Graph {
+pub struct DependencyGraph {
     /// Goes from a dependency to the ones that depend on it.
     dependents: DiGraphMap<usize, ()>,
     sorted: Vec<usize>,
@@ -17,7 +17,7 @@ pub struct Graph {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Cycle(pub Vec<usize>);
 
-impl Graph {
+impl DependencyGraph {
     /// Each pair is an index and one that it depends on. Indexes go from 0 up to `size`.
     pub fn new(size: usize, dependencies: &BTreeSet<(usize, usize)>) -> Result<Self, Cycle> {
         let mut dependents = DiGraphMap::new();
@@ -59,14 +59,14 @@ mod tests {
 
     #[test]
     fn puts_everything_after_its_dependencies() {
-        let graph = Graph::new(4, &[(0, 1), (0, 2), (1, 3), (2, 3)].into()).unwrap();
+        let graph = DependencyGraph::new(4, &[(0, 1), (0, 2), (1, 3), (2, 3)].into()).unwrap();
         assert_eq!(graph.sorted().collect::<Vec<_>>(), [3, 1, 2, 0]);
         assert_eq!(graph.dependents_of(3).collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]
     fn finds_a_cycle_without_what_leads_to_it() {
-        let cycle = Graph::new(4, &[(0, 1), (1, 2), (2, 3), (3, 1)].into()).unwrap_err();
+        let cycle = DependencyGraph::new(4, &[(0, 1), (1, 2), (2, 3), (3, 1)].into()).unwrap_err();
         assert_eq!(cycle, Cycle(vec![1, 2, 3]));
     }
 }
