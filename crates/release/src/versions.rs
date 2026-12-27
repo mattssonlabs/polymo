@@ -1,9 +1,11 @@
 use anyhow::{Result, bail};
 use polymo_workspace::Version;
 use semver::Prerelease;
+use serde::{Deserialize, Serialize};
 
 /// How big a change is for the users, from smallest to biggest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Bump {
     Patch,
     Minor,
