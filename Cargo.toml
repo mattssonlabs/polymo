@@ -15,6 +15,7 @@ polymo-dependencies = { path = "crates/dependencies" }
 polymo-workspace = { path = "crates/workspace" }
 relative-path = "2.1.0"
 semver = "1.0.28"
+thiserror = "2.0.24"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
