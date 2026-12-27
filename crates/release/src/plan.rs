@@ -40,7 +40,7 @@ impl<'a> Plan<'a> {
 
         let released_changes = changes_to_release(changes, held_back, &mut issues);
         issues.extend(find_missing_versions(&released_changes));
-        let mut bumps = find_bumps(&released_changes);
+        let mut bumps = combine_bumps(&released_changes);
         add_dependents(&mut bumps, workspace, held_back);
 
         let mut releases = vec![];
@@ -116,7 +116,7 @@ fn find_missing_versions(changes: &[Change]) -> Vec<ValidationIssue> {
 }
 
 /// The biggest bump that the changes have for each project.
-fn find_bumps(changes: &[Change]) -> BTreeMap<ProjectId, Bump> {
+fn combine_bumps(changes: &[Change]) -> BTreeMap<ProjectId, Bump> {
     let mut bumps = BTreeMap::new();
     for ProjectBump { project, bump } in changes.iter().flat_map(|change| &change.bumps) {
         if let Some(bump) = *bump {
