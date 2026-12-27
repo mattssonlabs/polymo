@@ -4,7 +4,7 @@ use std::{
     thread,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::{Ecosystem, Link, LinkSource, Project};
 
@@ -35,6 +35,40 @@ pub struct Workspace {
     projects: Vec<Project>,
     /// The projects that use a project, by index.
     users: Vec<BTreeSet<usize>>,
+    /// Every project after the ones it uses, by index.
+    sorted: Vec<usize>,
+}
+
+/// Puts every project after the ones it uses. Fails with the projects in a circle if there is one,
+/// where each uses the next and the last uses the first.
+fn sort_by_use(users: &[BTreeSet<usize>]) -> Result<Vec<usize>, Vec<usize>> {
+    fn visit(
+        index: usize,
+        users: &[BTreeSet<usize>],
+        path: &mut Vec<usize>,
+        sorted: &mut Vec<usize>,
+    ) -> Result<(), Vec<usize>> {
+        if sorted.contains(&index) {
+            return Ok(());
+        }
+        if let Some(start) = path.iter().position(|other| *other == index) {
+            return Err(path[start..].iter().rev().copied().collect());
+        }
+        path.push(index);
+        for user in users[index].iter().rev() {
+            visit(*user, users, path, sorted)?;
+        }
+        path.pop();
+        sorted.push(index);
+        Ok(())
+    }
+
+    let mut sorted = vec![];
+    for index in (0..users.len()).rev() {
+        visit(index, users, &mut vec![], &mut sorted)?;
+    }
+    sorted.reverse();
+    Ok(sorted)
 }
 
 impl Workspace {
@@ -86,7 +120,10 @@ impl Workspace {
         let mut users = vec![BTreeSet::new(); projects.len()];
         for (index, project) in projects.iter().enumerate() {
             for name in &project.uses {
-                if let Some(used) = indexes.get(&format!("{}:{name}", project.ecosystem)) {
+                // Python projects can list themselves, to combine their optional dependencies
+                if let Some(used) = indexes.get(&format!("{}:{name}", project.ecosystem))
+                    && *used != index
+                {
                     users[*used].insert(index);
                 }
             }
@@ -96,7 +133,15 @@ impl Workspace {
                 users[indexes[&used.key()]].insert(indexes[&user.key()]);
             }
         }
-        Ok(Self { root, projects, users })
+        let sorted = sort_by_use(&users).map_err(|circle| {
+            let keys: Vec<_> = circle.iter().map(|index| projects[*index].key()).collect();
+            anyhow!(
+                "{} uses {}. Projects can't use each other in a circle. Move what they share into another project.",
+                keys.join(" uses "),
+                keys[0],
+            )
+        })?;
+        Ok(Self { root, projects, users, sorted })
     }
 
     /// Every project, sorted by folder.
@@ -136,25 +181,7 @@ impl Workspace {
 
     /// Puts every project after the ones it uses.
     pub fn sorted_by_use(&self) -> Vec<&Project> {
-        fn visit(
-            index: usize,
-            users: &[BTreeSet<usize>],
-            visited: &mut [bool],
-            sorted: &mut Vec<usize>,
-        ) {
-            if std::mem::replace(&mut visited[index], true) {
-                return;
-            }
-            for user in users[index].iter().rev() {
-                visit(*user, users, visited, sorted);
-            }
-            sorted.push(index);
-        }
-        let (mut visited, mut sorted) = (vec![false; self.projects.len()], vec![]);
-        for index in (0..self.projects.len()).rev() {
-            visit(index, &self.users, &mut visited, &mut sorted);
-        }
-        sorted.into_iter().rev().map(|index| &self.projects[index]).collect()
+        self.sorted.iter().map(|index| &self.projects[*index]).collect()
     }
 }
 
@@ -208,6 +235,24 @@ mod tests {
         assert!(index("prices") < index("api"), "{sorted:?}");
         assert!(index("prices") < index("ui"), "{sorted:?}");
         assert!(index("ui") < index("web"), "{sorted:?}");
+    }
+
+    #[test]
+    fn refuses_projects_that_use_each_other_in_a_circle() {
+        let projects = vec![
+            project("node", "web", "apps/web", &["ui"]),
+            project("node", "ui", "packages/ui", &["icons"]),
+            project("node", "icons", "packages/icons", &["ui"]),
+        ];
+        let error = Workspace::new("/repo".into(), projects, &[]).unwrap_err().to_string();
+        assert!(error.starts_with("node:icons uses node:ui uses node:icons."), "{error}");
+    }
+
+    #[test]
+    fn a_project_can_list_itself() {
+        let projects = vec![project("python", "dates", "packages/dates", &["dates"])];
+        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        assert_eq!(names(workspace.users_of(&workspace.projects()[0])), [] as [&str; 0]);
     }
 
     #[test]
