@@ -1,15 +1,18 @@
 use std::{
-    borrow::Cow,
     cmp::Ordering,
     path::{Path, PathBuf},
 };
 
 use derive_more::{Display, From};
+use relative_path::RelativePathBuf;
+
+use crate::EcosystemId;
 
 /// Something in the repo with its own manifest, like an app or a library.
 #[derive(Debug, Clone)]
 pub struct Project {
-    pub path: ProjectPath,
+    /// Its folder, from the root of the repo. `.` for the root itself.
+    pub path: RelativePathBuf,
     pub ecosystem: EcosystemId,
     pub name: ProjectName,
     /// `None` when the project has no version, and so is never released.
@@ -32,11 +35,11 @@ impl Project {
     }
 
     pub fn folder(&self, root: &Path) -> PathBuf {
-        if self.path.is_root() { root.into() } else { root.join(self.path.as_str()) }
+        self.path.to_logical_path(root)
     }
 
     /// What tells it apart from other projects in the repo, and what they're sorted by.
-    fn identity(&self) -> (&ProjectPath, &EcosystemId, &ProjectName) {
+    fn identity(&self) -> (&RelativePathBuf, &EcosystemId, &ProjectName) {
         (&self.path, &self.ecosystem, &self.name)
     }
 }
@@ -60,42 +63,6 @@ impl PartialEq for Project {
 }
 
 impl Eq for Project {}
-
-/// The folder of a project, relative to the root of the repo. `.` for the root itself.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display, From)]
-#[from(String, &str)]
-pub struct ProjectPath(String);
-
-impl ProjectPath {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    fn is_root(&self) -> bool {
-        self.0 == "."
-    }
-
-    /// Whether a file is in this folder, or in one below it.
-    pub fn contains(&self, file: &str) -> bool {
-        self.is_root() || file.strip_prefix(&self.0).is_some_and(|rest| rest.starts_with('/'))
-    }
-
-    /// How many folders it's below the root.
-    pub fn depth(&self) -> usize {
-        if self.is_root() { 0 } else { self.0.split('/').count() }
-    }
-}
-
-/// Which language a project is in, like `cargo`. Not a fixed list, because a repo can add its own.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Display, From)]
-#[from(String, &'static str)]
-pub struct EcosystemId(Cow<'static, str>);
-
-impl EcosystemId {
-    pub const fn new(id: &'static str) -> Self {
-        Self(Cow::Borrowed(id))
-    }
-}
 
 /// What a language calls a project, like `@workspace/web`. Another language can have a project with
 /// the same name.

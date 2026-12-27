@@ -5,6 +5,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
+use relative_path::RelativePath;
 
 use crate::{Ecosystem, Link, LinkSource, Project, ProjectId};
 
@@ -18,7 +19,7 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
         project.name.as_str() == reference || project.id().to_string() == reference
     });
     if found.is_empty() {
-        found = find(&|project| project.path.as_str() == reference);
+        found = find(&|project| project.path == reference);
     }
     match found[..] {
         [project] => Ok(project),
@@ -169,10 +170,12 @@ impl Workspace {
     }
 
     /// The project that a file belongs to. More than one if they share a folder.
-    pub fn owners_of(&self, file: &str) -> Vec<&Project> {
-        let owners = || self.projects.iter().filter(|project| project.path.contains(file));
-        let deepest = owners().map(|project| project.path.depth()).max();
-        owners().filter(|project| Some(project.path.depth()) == deepest).collect()
+    pub fn owners_of(&self, file: &RelativePath) -> Vec<&Project> {
+        let depth = |project: &Project| project.path.normalize().components().count();
+        let is_owner = |project: &&Project| file.starts_with(project.path.normalize());
+        let owners = || self.projects.iter().filter(is_owner);
+        let deepest = owners().map(depth).max();
+        owners().filter(|project| Some(depth(project)) == deepest).collect()
     }
 
     /// Puts every project after the ones it uses.
@@ -266,8 +269,8 @@ mod tests {
     #[test]
     fn a_file_belongs_to_the_closest_project() {
         let workspace = load();
-        assert_eq!(names(workspace.owners_of("apps/web/src/index.ts")), ["web"]);
-        assert_eq!(names(workspace.owners_of("apps/website/index.ts")), [] as [&str; 0]);
+        assert_eq!(names(workspace.owners_of("apps/web/src/index.ts".as_ref())), ["web"]);
+        assert_eq!(names(workspace.owners_of("apps/website/index.ts".as_ref())), [] as [&str; 0]);
     }
 
     #[test]
@@ -275,7 +278,7 @@ mod tests {
         let projects =
             vec![project("node", "site", ".", &[]), project("node", "ui", "packages/ui", &[])];
         let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
-        assert_eq!(names(workspace.owners_of("src/index.ts")), ["site"]);
-        assert_eq!(names(workspace.owners_of("packages/ui/index.ts")), ["ui"]);
+        assert_eq!(names(workspace.owners_of("src/index.ts".as_ref())), ["site"]);
+        assert_eq!(names(workspace.owners_of("packages/ui/index.ts".as_ref())), ["ui"]);
     }
 }
