@@ -102,16 +102,8 @@ impl Workspace {
                     .push(Dependency { dependent: dependent.id(), dependency: dependency.id() });
             }
         }
-        let explain = |Cycle(ids): Cycle<ProjectId>| {
-            let names: Vec<_> = ids.iter().map(ProjectId::to_string).collect();
-            anyhow!(
-                "{} depends on {}. Projects can't depend on each other in a circle. Move what they share into another project.",
-                names.join(" depends on "),
-                names[0],
-            )
-        };
         let dependency_graph = DependencyGraph::new(projects.iter().map(Project::id), dependencies)
-            .map_err(explain)?;
+            .map_err(explain_cycle)?;
         Ok(Self { root, projects, indexes, dependency_graph })
     }
 
@@ -164,6 +156,21 @@ impl Workspace {
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
         self.dependency_graph.sorted().into_iter().map(|id| self.get_by_id(id)).collect()
     }
+}
+
+fn explain_cycle(Cycle(ids): Cycle<ProjectId>) -> anyhow::Error {
+    let names: Vec<_> = ids.iter().map(ProjectId::to_string).collect();
+    let width = names.iter().map(String::len).max().unwrap_or_default();
+    let next_names = names.iter().cycle().skip(1);
+    let lines: Vec<_> = names
+        .iter()
+        .zip(next_names)
+        .map(|(name, next)| format!("  {name:width$}  →  {next}"))
+        .collect();
+    anyhow!(
+        "These projects depend on each other in a circle:\n\n{}\n\nRemove one of these dependencies, or move what they share into another project.",
+        lines.join("\n"),
+    )
 }
 
 #[cfg(test)]
@@ -240,7 +247,16 @@ mod tests {
             project("node", "icons", "packages/icons", &["ui"]),
         ];
         let error = Workspace::new("/repo".into(), projects, &[]).unwrap_err().to_string();
-        assert!(error.starts_with("node:ui depends on node:icons depends on node:ui."), "{error}");
+        assert_eq!(
+            error,
+            "\
+These projects depend on each other in a circle:
+
+  node:ui     →  node:icons
+  node:icons  →  node:ui
+
+Remove one of these dependencies, or move what they share into another project."
+        );
     }
 
     #[test]
