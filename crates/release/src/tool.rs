@@ -69,6 +69,7 @@ impl<'a> ReleaseTool<'a> {
         Plan::create(PlanInput {
             workspace: self.workspace,
             notes,
+            ledger: &Ledger::load(&self.workspace.root)?,
             held_back: &self.held_back,
             ecosystem_of: &|project| self.ecosystem_of(project),
         })
@@ -280,9 +281,10 @@ impl<'a> ReleaseTool<'a> {
             let help = "Commit or remove them first.";
             return Ok(vec![Problem::new("There are uncommitted changes.", help)]);
         }
-        let mismatches = releases
-            .iter()
-            .filter(|release| release.project.version.as_ref() != Some(&release.version));
+        let mismatches = releases.iter().filter(|release| {
+            self.ecosystem_of(release.project).stores_versions()
+                && release.project.version.as_ref() != Some(&release.version)
+        });
         Ok(mismatches
             .map(|Release { project, version, .. }| {
                 let name = self.workspace.name_of(project);

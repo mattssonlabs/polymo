@@ -867,6 +867,7 @@ dependencies = [
  "polymo-changesets",
  "polymo-git",
  "polymo-github",
+ "polymo-go",
  "polymo-node",
  "polymo-release",
  "polymo-workspace",
@@ -921,6 +922,18 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "polymo-go"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "polymo-release",
+ "polymo-support",
+ "polymo-workspace",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

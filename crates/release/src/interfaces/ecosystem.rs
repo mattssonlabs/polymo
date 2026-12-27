@@ -19,7 +19,12 @@ pub trait ReleaseEcosystem: Ecosystem {
         &SemanticVersions
     }
 
-    /// The registry that published projects go to.
+    /// Whether a project's version is in one of its files. If not, the ledger is the only place.
+    fn stores_versions(&self) -> bool {
+        true
+    }
+
+    /// The registry that published projects go to, if it isn't the git tag itself.
     fn registry(&self) -> Option<&dyn Target> {
         None
     }
@@ -28,6 +33,11 @@ pub trait ReleaseEcosystem: Ecosystem {
     /// projects where `published` is `None`.
     fn published_help(&self) -> &'static str {
         ""
+    }
+
+    /// The git tag of a version, for when tools in this ecosystem expect a certain one.
+    fn tag(&self, project: &Project, version: &str) -> String {
+        format!("{}@{version}", project.name)
     }
 
     /// Says why a project can't get a version yet, for rules that only this ecosystem has.

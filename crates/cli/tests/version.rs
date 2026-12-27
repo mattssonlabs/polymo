@@ -6,8 +6,8 @@ use support::Repo;
 
 const NOTHING: &str = "No user-facing changes";
 
-/// Every project, with its folder, manifest and first version.
-const PROJECTS: [(&str, &str, &str); 7] = [
+/// Every project, with its folder, manifest and first version. Go has no version in a file.
+const PROJECTS: [(&str, &str, &str); 9] = [
     ("packages/ui", "package.json", "1.0.0"),
     ("apps/web", "package.json", "1.0.0"),
     ("apps/admin", "package.json", "1.0.0"),
@@ -15,6 +15,8 @@ const PROJECTS: [(&str, &str, &str); 7] = [
     ("packages/itoa", "Cargo.toml", "1.0.0"),
     ("packages/prices", "Cargo.toml", "1.0.0"),
     ("apps/api", "Cargo.toml", "1.0.0"),
+    ("packages/greeting", "", "1.0.0"),
+    ("apps/worker", "", "1.0.0"),
 ];
 
 /// Checks that these projects were released, and that nothing happened to the others.
@@ -23,12 +25,15 @@ fn expect_releases(repo: &Repo, expected: &[(&str, &str, &str)]) {
     for (folder, manifest, first) in PROJECTS {
         let released = expected.iter().find(|(released, ..)| *released == folder);
         let version = released.map_or(first, |(_, version, _)| version);
-        let manifest = repo.read(&format!("{folder}/{manifest}"));
-        let versions = [format!("version\": \"{version}\""), format!("version = \"{version}\"")];
-        assert!(
-            versions.iter().any(|version| manifest.contains(version)),
-            "{version} in {manifest}"
-        );
+        if !manifest.is_empty() {
+            let manifest = repo.read(&format!("{folder}/{manifest}"));
+            let versions =
+                [format!("version\": \"{version}\""), format!("version = \"{version}\"")];
+            assert!(
+                versions.iter().any(|version| manifest.contains(version)),
+                "{version} in {manifest}"
+            );
+        }
         let changelog = repo.read(&format!("{folder}/CHANGELOG.md"));
         match released {
             None => assert_eq!(changelog, "", "{folder} shouldn't be released"),
@@ -65,13 +70,19 @@ fn a_library_is_released_without_its_apps() {
 fn an_internal_package_releases_the_apps_that_use_it() {
     let repo = Repo::new();
     repo.note("rust", "prices: minor", "Prices in SEK");
+    repo.note("go", "greeting: minor", "A warmer greeting");
     let output = repo.polymo_passes("release version");
     expect_releases(
         &repo,
-        &[("packages/prices", "1.1.0", "Prices in SEK"), ("apps/api", "1.0.1", NOTHING)],
+        &[
+            ("packages/prices", "1.1.0", "Prices in SEK"),
+            ("apps/api", "1.0.1", NOTHING),
+            ("packages/greeting", "1.1.0", "A warmer greeting"),
+            ("apps/worker", "1.0.1", NOTHING),
+        ],
     );
-    assert!(output.contains("api 1.0.1 (patch)"), "{output}");
-    assert!(repo.read(".polymo/releases.json").contains("prices@1.1.0"));
+    assert!(output.contains("worker 1.0.1 (patch)"), "{output}");
+    assert!(repo.read(".polymo/releases.json").contains("packages/greeting/v1.1.0"));
     assert_eq!(repo.git("status --short .changeset"), "");
 }
 
@@ -117,9 +128,10 @@ fn a_project_can_be_held_back() {
 #[test]
 fn problems_stop_a_release_before_anything_changes() {
     let repo = Repo::new();
+    repo.note("major", "greeting: major", "New API");
     repo.note("typo", "ms: hugee", "Oops");
     repo.note("unknown", "itao: patch", "Oops");
-    let output = repo.polymo_fails("release version", "typo.md: ms is hugee");
+    let output = repo.polymo_fails("release version", "example.com/demo/packages/greeting/v2");
     assert!(output.contains("typo.md: ms is hugee, but has to be none, patch, minor or major."));
     assert!(output.contains("unknown.md: There's no project called itao."));
     assert!(!repo.root().join(".polymo").exists());

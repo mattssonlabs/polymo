@@ -5,7 +5,7 @@ use crate::{
     interfaces::{Target, TargetContext},
 };
 
-/// Tags every version.
+/// Tags every version. This is also how Go modules are published.
 pub struct GitTag;
 
 impl Target for GitTag {

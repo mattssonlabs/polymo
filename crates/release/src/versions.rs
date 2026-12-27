@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use anyhow::Result;
 use semver::{Prerelease, Version};
 
@@ -7,9 +9,12 @@ use crate::Bump;
 pub trait VersionScheme {
     /// Fails when the version can't be increased.
     fn next(&self, version: &str, bump: Bump) -> Result<String>;
+
+    /// Versions that can't be read come first.
+    fn compare(&self, a: &str, b: &str) -> Ordering;
 }
 
-/// <https://semver.org>, which npm and Cargo follow.
+/// <https://semver.org>, which npm, Cargo and Go follow.
 pub struct SemanticVersions;
 
 impl VersionScheme for SemanticVersions {
@@ -27,6 +32,10 @@ impl VersionScheme for SemanticVersions {
             Bump::Patch => Version::new(major, minor, patch + 1),
         };
         Ok(next.to_string())
+    }
+
+    fn compare(&self, a: &str, b: &str) -> Ordering {
+        Version::parse(a).ok().cmp(&Version::parse(b).ok())
     }
 }
 

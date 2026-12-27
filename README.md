@@ -6,7 +6,7 @@ Tools for repositories with projects in several languages.
 
 ## Polymo Release
 
-Turns notes about changes into new versions, changelogs, tags and published packages. It works the same for JavaScript and TypeScript (pnpm) and Rust (Cargo), and it finds the projects by itself.
+Turns notes about changes into new versions, changelogs, tags and published packages. It works the same for JavaScript and TypeScript (pnpm), Rust (Cargo) and Go, and it finds the projects by itself.
 
 A pull request adds a note, in the same format as [Changesets](https://changesets.dev):
 
@@ -48,12 +48,13 @@ Most languages publish a project unless it says otherwise. Polymo wants every pr
 | --- | --- | --- | --- |
 | JavaScript and TypeScript | `package.json` | `"private": false`, or any `publishConfig` | `"private": true` |
 | Rust | `Cargo.toml` | `publish = true`, or a list of registries | `publish = false` |
+| Go | `polymo.toml` | Listed in `published` under `[go]` | Everything else |
 
 ### When publishing fails halfway
 
 Run `polymo release publish` again on the same commit. It asks every registry, and the Git server, what they already have, and only does the rest. If a project fails, the projects that use it wait, and everything else goes on.
 
-`.polymo/releases.json` has the last release of every project. It's what `publish` works from, so nothing is published that wasn't in a release.
+`.polymo/releases.json` has the last release of every project. It's what `publish` works from, so nothing is published that wasn't in a release. It's also where Polymo keeps the versions of Go modules until they're tagged.
 
 ### Settings
 
@@ -63,6 +64,10 @@ Everything has a default. To change something, add a `polymo.toml` to the root o
 # Links between languages, which no manifest has. The website uses a Rust package here.
 [uses]
 web = ["prices"]
+
+[go]
+# The folders of modules that others use. Go has no setting for it.
+published = ["packages/dates"]
 
 [release]
 main-branch = "main"
@@ -86,7 +91,7 @@ The parts can't reach around the interfaces, because they're separate crates tha
 
 ## Work on it
 
-The tests need Node.js, pnpm and Rust. They never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for npm, crates.io and GitHub.
+The tests need Node.js, pnpm, Rust and Go. They never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for npm, crates.io and GitHub.
 
 ```sh
 cargo test --workspace

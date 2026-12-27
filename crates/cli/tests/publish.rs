@@ -27,7 +27,7 @@ fn prepare() -> (Repo, Server) {
     repo.set_env("CARGO_REGISTRIES_FAKE_TOKEN", "test");
     // Cargo would ask to switch to HTTP/2, which the stand-in does not understand
     repo.set_env("CARGO_HTTP_MULTIPLEXING", "false");
-    repo.note("one", "ms: minor\nitoa: minor\nprices: minor", "Better");
+    repo.note("one", "ms: minor\nitoa: minor\ngreeting: minor", "Better");
     repo.commit();
     repo.polymo_passes("release version");
     repo.commit();
@@ -39,7 +39,14 @@ fn expect_everything(repo: &Repo, server: &Server) {
     let mut uploads = server.uploads();
     uploads.sort();
     assert_eq!(uploads, ["cargo itoa 1.1.0", "npm ms 2.2.0"]);
-    let expected = ["api@1.0.1", "itoa@1.1.0", "ms@2.2.0", "prices@1.1.0"];
+    let expected = [
+        "apps/worker/v1.0.0",
+        "apps/worker/v1.0.1",
+        "itoa@1.1.0",
+        "ms@2.2.0",
+        "packages/greeting/v1.0.0",
+        "packages/greeting/v1.1.0",
+    ];
     assert_eq!(repo.tags(), expected);
 }
 
@@ -52,7 +59,7 @@ fn publishes_every_language_once() {
     let output = repo.polymo_passes("release publish --dry-run");
     assert!(output.contains("ms@2.2.0 on npm: missing"), "{output}");
     assert_eq!(server.uploads(), [] as [std::string::String; 0]);
-    assert_eq!(repo.tags().len(), 0);
+    assert_eq!(repo.tags().len(), 2);
 
     repo.polymo_passes("release publish");
     expect_everything(&repo, &server);
@@ -68,7 +75,7 @@ fn continues_a_release_that_failed_halfway() {
     assert!(output.contains("itoa@1.1.0 on git tag: skipped"), "{output}");
     // What has nothing to do with the failures goes on
     assert!(output.contains("ms@2.2.0 on npm: published"), "{output}");
-    assert!(output.contains("prices@1.1.0 on git tag: published"), "{output}");
+    assert!(output.contains("packages/greeting/v1.1.0 on git tag: published"), "{output}");
 
     let output = repo.polymo_passes("release publish");
     assert!(!output.contains("ms@2.2.0"), "{output}");

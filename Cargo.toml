@@ -35,6 +35,7 @@ polymo-release = { path = "crates/release" }
 polymo-support = { path = "crates/support" }
 polymo-node = { path = "crates/ecosystems/node" }
 polymo-cargo = { path = "crates/ecosystems/cargo" }
+polymo-go = { path = "crates/ecosystems/go" }
 polymo-git = { path = "crates/integrations/git" }
 polymo-github = { path = "crates/integrations/github" }
 polymo-changesets = { path = "crates/integrations/changesets" }

@@ -13,14 +13,14 @@ fn a_changed_project_needs_a_note() {
     repo.polymo_passes("release check");
 
     repo.write("apps/web/index.ts", "export const a = 2;");
-    repo.write("apps/api/src/main.rs", "fn main() {}\n");
+    repo.write("apps/worker/main.go", "package main\n\nfunc main() {}\n");
     repo.commit();
     let output = repo.polymo_fails("release check", "@workspace/web changed, but no note");
-    assert!(output.contains("api changed, but no note"), "{output}");
+    assert!(output.contains("worker changed, but no note"), "{output}");
 
-    repo.note("one", "\"@workspace/web\": none\napi: patch", "");
+    repo.note("one", "\"@workspace/web\": none\nworker: patch", "");
     repo.polymo_fails("release check", "@workspace/web changed, but no note");
-    repo.note("one", "\"@workspace/web\": patch\napi: patch", "");
+    repo.note("one", "\"@workspace/web\": patch\nworker: patch", "");
     repo.polymo_passes("release check");
 
     // The pull request that releases everything has no notes left

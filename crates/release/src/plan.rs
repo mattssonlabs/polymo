@@ -6,7 +6,7 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Project, Workspace};
 
-use crate::{Bump, Note, Problem, Release, Text, interfaces::ReleaseEcosystem};
+use crate::{Bump, Note, Problem, Release, Text, interfaces::ReleaseEcosystem, ledger::Ledger};
 
 /// Which projects get a new version.
 pub struct Plan<'a> {
@@ -20,13 +20,14 @@ pub struct Plan<'a> {
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
     pub notes: Vec<Note<'a>>,
+    pub ledger: &'b Ledger,
     pub held_back: &'b BTreeSet<&'a Project>,
     pub ecosystem_of: &'b dyn Fn(&Project) -> &'b dyn ReleaseEcosystem,
 }
 
 impl<'a> Plan<'a> {
     pub fn create(input: PlanInput<'a, '_>) -> Result<Self> {
-        let PlanInput { workspace, notes, held_back, ecosystem_of } = input;
+        let PlanInput { workspace, notes, ledger, held_back, ecosystem_of } = input;
         let mut problems = vec![];
 
         let notes = find_ready(notes, workspace, held_back, &mut problems);
@@ -34,10 +35,20 @@ impl<'a> Plan<'a> {
 
         let mut releases = vec![];
         for project in workspace.sorted_by_use() {
-            let (Some(bump), Some(current)) = (bumps.get(project), &project.version) else {
+            let (Some(bump), Some(version)) = (bumps.get(project), &project.version) else {
                 continue;
             };
             let ecosystem = ecosystem_of(project);
+            let current = match ledger.version_of(&project.key()) {
+                // Without a version in a file, the ledger can be ahead of what has been tagged
+                Some(last)
+                    if !ecosystem.stores_versions()
+                        && ecosystem.versions().compare(last, version).is_gt() =>
+                {
+                    last
+                }
+                _ => version,
+            };
             let Ok(version) = ecosystem.versions().next(current, *bump) else {
                 let name = workspace.name_of(project);
                 problems.push(Problem::new(
@@ -52,7 +63,7 @@ impl<'a> Plan<'a> {
             releases.push(Release {
                 project,
                 bump: *bump,
-                tag: format!("{}@{version}", project.name),
+                tag: ecosystem.tag(project, &version),
                 version,
                 texts: find_texts(&notes, project),
             });
@@ -202,9 +213,11 @@ mod tests {
 
     fn plan<'a>(workspace: &'a Workspace, notes: Vec<Note<'a>>, held_back: &[&str]) -> Plan<'a> {
         let held_back = held_back.iter().map(|name| workspace.get(name).unwrap()).collect();
+        let ledger = Ledger::default();
         Plan::create(PlanInput {
             workspace,
             notes,
+            ledger: &ledger,
             held_back: &held_back,
             ecosystem_of: &|_| &Fake,
         })
