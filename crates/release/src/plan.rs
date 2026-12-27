@@ -41,7 +41,7 @@ impl<'a> Plan<'a> {
         let released_changes = changes_to_release(changes, held_back, &mut issues);
         issues.extend(find_missing_versions(&released_changes));
         let mut bumps = combine_bumps(&released_changes);
-        add_dependents(&mut bumps, workspace, held_back);
+        bump_dependents(&mut bumps, workspace, held_back);
 
         let mut releases = vec![];
         for project in workspace.sorted_by_dependency() {
@@ -130,7 +130,7 @@ fn combine_bumps(changes: &[Change]) -> BTreeMap<ProjectId, Bump> {
 }
 
 /// A project that depends on the code of another one only gets its new version by being released too.
-fn add_dependents(
+fn bump_dependents(
     bumps: &mut BTreeMap<ProjectId, Bump>,
     workspace: &Workspace,
     held_back: &BTreeSet<ProjectId>,
