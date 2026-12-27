@@ -1,5 +1,3 @@
-//! Works with anything that can depend on each other, like projects or tasks.
-
 use std::{collections::BTreeSet, hash::Hash};
 
 use indexmap::IndexSet;

@@ -5,7 +5,7 @@ use derive_more::{Display, From};
 
 use crate::{Project, Version};
 
-/// A language and its package manager. A part that needs more than this adds its own trait.
+/// A language and its package manager.
 pub trait Ecosystem: Send + Sync {
     fn id(&self) -> &EcosystemId;
 
