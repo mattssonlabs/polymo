@@ -1,4 +1,4 @@
-//! Targets that only need the interfaces.
+//! Targets that only need the interfaces. Registries are part of their ecosystem.
 
 mod git_tag;
 

@@ -9,6 +9,8 @@ use std::{
 
 use tempfile::TempDir;
 
+pub mod server;
+
 pub struct Repo {
     /// Removes the folder when the test ends.
     folder: TempDir,

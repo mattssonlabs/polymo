@@ -1,17 +1,18 @@
-//! Rust projects in a Cargo workspace.
+//! Rust projects in a Cargo workspace, published to crates.io.
 
 use std::path::Path;
 
 use anyhow::Result;
 use polymo_release::{
     Release,
-    interfaces::{Lockfile, ReleaseEcosystem},
+    interfaces::{Lockfile, ReleaseEcosystem, Target},
 };
 use polymo_workspace::{Ecosystem, Project};
 
 mod lockfile;
 mod manifest;
 mod metadata;
+mod registry;
 
 pub struct Cargo;
 
@@ -28,6 +29,14 @@ impl Ecosystem for Cargo {
 impl ReleaseEcosystem for Cargo {
     fn write_versions(&self, root: &Path, releases: &[&Release]) -> Result<()> {
         manifest::write_versions(root, releases)
+    }
+
+    fn registry(&self) -> Option<&dyn Target> {
+        Some(&registry::CratesIo)
+    }
+
+    fn published_help(&self) -> &'static str {
+        "Set `publish` to true or false in its Cargo.toml."
     }
 
     fn find_problem(

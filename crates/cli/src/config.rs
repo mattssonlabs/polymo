@@ -1,4 +1,5 @@
-//! Reads `polymo.toml`. This is the only place that knows which languages there are.
+//! Reads `polymo.toml`. This is the only place that knows which languages and registries there
+//! are.
 
 use std::{
     fs,

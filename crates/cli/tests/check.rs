@@ -63,3 +63,17 @@ fn an_app_can_be_kept_from_using_the_code_of_a_library() {
     repo.replace("apps/api/Cargo.toml", "\"1.0\"", "{ path = \"../../packages/itoa\" }");
     repo.polymo_fails("release check", "api uses the code of itoa in this repo.");
 }
+
+#[test]
+fn a_project_has_to_say_if_it_is_published() {
+    let repo = Repo::new();
+    repo.replace("packages/itoa/Cargo.toml", "publish = true\n", "");
+    repo.note("one", "itoa: patch", "");
+    let output = repo.polymo_fails("release check", "itoa doesn't say if it's published.");
+    assert_eq!(output.lines().count(), 1, "{output}");
+    // It can't be released either, so nothing is uploaded by accident
+    repo.polymo_fails("release version", "Set `publish` to true or false in its Cargo.toml.");
+
+    repo.replace("packages/itoa/Cargo.toml", "license", "publish = false\nlicense");
+    repo.polymo_passes("release check");
+}

@@ -6,6 +6,7 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Ecosystem, Project};
 
+use super::Target;
 use crate::{Release, SemanticVersions, VersionScheme};
 
 /// What a language has to implement for its projects to be released.
@@ -16,6 +17,17 @@ pub trait ReleaseEcosystem: Ecosystem {
 
     fn versions(&self) -> &dyn VersionScheme {
         &SemanticVersions
+    }
+
+    /// The registry that published projects go to.
+    fn registry(&self) -> Option<&dyn Target> {
+        None
+    }
+
+    /// How a project says if it's published, for when it doesn't. Only for ecosystems that find
+    /// projects where `published` is `None`.
+    fn published_help(&self) -> &'static str {
+        ""
     }
 
     /// Says why a project can't get a version yet, for rules that only this ecosystem has.
