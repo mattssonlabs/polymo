@@ -6,7 +6,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::{Ecosystem, Link, LinkSource, Project};
+use crate::{Ecosystem, Link, LinkSource, Project, ProjectId};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
@@ -14,16 +14,18 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
     let find = |matches: &dyn Fn(&Project) -> bool| -> Vec<&Project> {
         projects.iter().filter(|project| matches(project)).collect()
     };
-    let mut found = find(&|project| project.name == reference || project.key() == reference);
+    let mut found = find(&|project| {
+        project.name.as_str() == reference || project.id().to_string() == reference
+    });
     if found.is_empty() {
-        found = find(&|project| project.path == reference);
+        found = find(&|project| project.path.as_str() == reference);
     }
     match found[..] {
         [project] => Ok(project),
         [] => bail!("There's no project called {reference}."),
         _ => {
-            let keys: Vec<_> = found.iter().map(|project| project.key()).collect();
-            bail!("{reference} can be {}. Write which one.", keys.join(" or "))
+            let ids: Vec<_> = found.iter().map(|project| project.id().to_string()).collect();
+            bail!("{reference} can be {}. Write which one.", ids.join(" or "))
         }
     }
 }
@@ -39,20 +41,22 @@ pub struct Workspace {
     sorted: Vec<usize>,
 }
 
-/// Puts every project after the ones it uses. Fails with the projects in a circle if there is one,
-/// where each uses the next and the last uses the first.
-fn sort_by_use(users: &[BTreeSet<usize>]) -> Result<Vec<usize>, Vec<usize>> {
+/// Projects that use each other, by index. Each uses the next one, and the last uses the first.
+struct Circle(Vec<usize>);
+
+/// Puts every project after the ones it uses.
+fn sort_by_use(users: &[BTreeSet<usize>]) -> Result<Vec<usize>, Circle> {
     fn visit(
         index: usize,
         users: &[BTreeSet<usize>],
         path: &mut Vec<usize>,
         sorted: &mut Vec<usize>,
-    ) -> Result<(), Vec<usize>> {
+    ) -> Result<(), Circle> {
         if sorted.contains(&index) {
             return Ok(());
         }
         if let Some(start) = path.iter().position(|other| *other == index) {
-            return Err(path[start..].iter().rev().copied().collect());
+            return Err(Circle(path[start..].iter().rev().copied().collect()));
         }
         path.push(index);
         for user in users[index].iter().rev() {
@@ -91,11 +95,7 @@ impl Workspace {
         let mut projects = vec![];
         for (ecosystem, found) in ecosystems.iter().zip(found) {
             let found = found.with_context(|| format!("Can't find {} projects", ecosystem.id()))?;
-            projects.extend(
-                found
-                    .into_iter()
-                    .map(|project| Project { ecosystem: ecosystem.id().into(), ..project }),
-            );
+            projects.extend(found);
         }
         Self::new(root, projects, links)
     }
@@ -108,20 +108,21 @@ impl Workspace {
         projects.sort();
         let mut indexes = BTreeMap::new();
         for (index, project) in projects.iter().enumerate() {
-            if let Some(other) = indexes.insert(project.key(), index) {
+            if let Some(other) = indexes.insert(project.id(), index) {
                 bail!(
                     "{} and {} are both called {}. Rename one of them.",
                     projects[other].path,
                     project.path,
-                    project.key(),
+                    project.id(),
                 );
             }
         }
         let mut users = vec![BTreeSet::new(); projects.len()];
         for (index, project) in projects.iter().enumerate() {
             for name in &project.uses {
+                let id = ProjectId { ecosystem: project.ecosystem.clone(), name: name.clone() };
                 // Python projects can list themselves, to combine their optional dependencies
-                if let Some(used) = indexes.get(&format!("{}:{name}", project.ecosystem))
+                if let Some(used) = indexes.get(&id)
                     && *used != index
                 {
                     users[*used].insert(index);
@@ -130,15 +131,16 @@ impl Workspace {
         }
         for source in links {
             for Link { user, used } in source.find_links(&root, &projects)? {
-                users[indexes[&used.key()]].insert(indexes[&user.key()]);
+                users[indexes[&used.id()]].insert(indexes[&user.id()]);
             }
         }
-        let sorted = sort_by_use(&users).map_err(|circle| {
-            let keys: Vec<_> = circle.iter().map(|index| projects[*index].key()).collect();
+        let sorted = sort_by_use(&users).map_err(|Circle(indexes)| {
+            let ids: Vec<_> =
+                indexes.iter().map(|index| projects[*index].id().to_string()).collect();
             anyhow!(
                 "{} uses {}. Projects can't use each other in a circle. Move what they share into another project.",
-                keys.join(" uses "),
-                keys[0],
+                ids.join(" uses "),
+                ids[0],
             )
         })?;
         Ok(Self { root, projects, users, sorted })
@@ -163,20 +165,14 @@ impl Workspace {
     /// The shortest name that `get` finds this project by.
     pub fn name_of(&self, project: &Project) -> String {
         let same = self.projects.iter().filter(|other| other.name == project.name);
-        if same.count() > 1 { project.key() } else { project.name.clone() }
+        if same.count() > 1 { project.id().to_string() } else { project.name.to_string() }
     }
 
     /// The project that a file belongs to. More than one if they share a folder.
     pub fn owners_of(&self, file: &str) -> Vec<&Project> {
-        let depth = |project: &Project| match project.path.as_str() {
-            "." => Some(0),
-            path => file.strip_prefix(path)?.starts_with('/').then_some(path.len()),
-        };
-        let closest = self.projects.iter().filter_map(depth).max();
-        self.projects
-            .iter()
-            .filter(|project| closest.is_some() && depth(project) == closest)
-            .collect()
+        let owners = || self.projects.iter().filter(|project| project.path.contains(file));
+        let deepest = owners().map(|project| project.path.depth()).max();
+        owners().filter(|project| Some(project.path.depth()) == deepest).collect()
     }
 
     /// Puts every project after the ones it uses.
@@ -188,16 +184,16 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DeclaredLinks;
+    use crate::{DeclaredLinks, Visibility};
 
-    fn project(ecosystem: &str, name: &str, path: &str, uses: &[&str]) -> Project {
+    fn project(ecosystem: &'static str, name: &str, path: &str, uses: &[&str]) -> Project {
         Project {
             path: path.into(),
             ecosystem: ecosystem.into(),
             name: name.into(),
             version: Some("1.0.0".into()),
-            published: Some(false),
-            uses: uses.iter().map(ToString::to_string).collect(),
+            visibility: Some(Visibility::Private),
+            uses: uses.iter().map(|name| (*name).into()).collect(),
         }
     }
 
@@ -272,5 +268,14 @@ mod tests {
         let workspace = load();
         assert_eq!(names(workspace.owners_of("apps/web/src/index.ts")), ["web"]);
         assert_eq!(names(workspace.owners_of("apps/website/index.ts")), [] as [&str; 0]);
+    }
+
+    #[test]
+    fn a_project_in_the_root_gets_the_files_of_no_other_project() {
+        let projects =
+            vec![project("node", "site", ".", &[]), project("node", "ui", "packages/ui", &[])];
+        let workspace = Workspace::new("/repo".into(), projects, &[]).unwrap();
+        assert_eq!(names(workspace.owners_of("src/index.ts")), ["site"]);
+        assert_eq!(names(workspace.owners_of("packages/ui/index.ts")), ["ui"]);
     }
 }
