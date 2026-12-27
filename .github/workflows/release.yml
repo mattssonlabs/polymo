@@ -21,7 +21,9 @@ jobs:
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
           - { target: x86_64-apple-darwin, runner: macos-26-intel }
-          - { target: aarch64-apple-darwin, runner: macos-latest }
+          # Built on Intel, because jobs for GitHub's ARM Macs often wait until they're cancelled.
+          # So this build isn't tested, only checked for the signature that macOS needs to start it.
+          - { target: aarch64-apple-darwin, runner: macos-26-intel, cross: true }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -37,11 +39,15 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target "$TARGET" && rustup default stable
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
-      - run: cargo test --workspace --locked --target "$TARGET"
+      - if: ${{ !matrix.cross }}
+        run: cargo test --workspace --locked --target "$TARGET"
       - run: cargo build --package polymo --release --locked --target "$TARGET"
-      - run: '"target/$TARGET/release/polymo" --version'
+      - if: ${{ !matrix.cross }}
+        run: '"target/$TARGET/release/polymo" --version'
+      - if: matrix.cross
+        run: file "target/$TARGET/release/polymo" && codesign --verify --verbose "target/$TARGET/release/polymo"
       - name: Check that its version is the tag's
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && !matrix.cross
         run: test "$("target/$TARGET/release/polymo" --version)" = "polymo ${GITHUB_REF_NAME#v}"
       - run: tar -czf "polymo-$TARGET.tar.gz" -C "target/$TARGET/release" polymo
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -79,7 +85,7 @@ jobs:
     needs: release
     strategy:
       matrix:
-        runner: [ubuntu-latest, macos-latest]
+        runner: [ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     steps:
