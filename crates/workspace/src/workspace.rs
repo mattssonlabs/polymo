@@ -126,14 +126,14 @@ impl Workspace {
         &self.projects
     }
 
-    /// Only direct ones, but also in other languages.
+    /// Only direct ones, but also the ones that no manifest lists.
     pub fn dependencies_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.index_of(project).into_iter();
         let dependencies = index.flat_map(|index| self.dependency_graph.dependencies_of(index));
         dependencies.map(|index| &self.projects[index])
     }
 
-    /// Only direct ones, but also in other languages.
+    /// Only direct ones, but also the ones that no manifest lists.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.index_of(project).into_iter();
         let dependents = index.flat_map(|index| self.dependency_graph.dependents_of(index));
