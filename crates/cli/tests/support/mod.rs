@@ -1,4 +1,4 @@
-//! A repo with TypeScript and Rust, in a temporary folder.
+//! A repo with TypeScript, Rust and Go, in a temporary folder.
 #![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::{
@@ -34,7 +34,10 @@ impl Repo {
         repo.git("init -q --bare ../server.git");
         repo.git("remote add origin ../server.git");
         repo.commit();
-        repo.git("push -q origin main");
+        for tag in ["packages/greeting/v1.0.0", "apps/worker/v1.0.0"] {
+            repo.git(&format!("tag {tag}"));
+        }
+        repo.git("push -q origin main --tags");
         repo
     }
 

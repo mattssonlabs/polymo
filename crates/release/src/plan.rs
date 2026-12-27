@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use crate::{
     Bump, Change, ProjectBump, Release, ReleaseNote, ValidationError, ValidationIssue,
-    interfaces::Releaser,
+    interfaces::Releaser, ledger::Ledger,
 };
 
 #[derive(Debug)]
@@ -29,13 +29,14 @@ pub enum PlanError {
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
     pub changes: Vec<Change<'a>>,
+    pub ledger: &'b Ledger,
     pub held_back: &'b BTreeSet<ProjectId>,
     pub releasers: &'b BTreeMap<EcosystemId, Box<dyn Releaser>>,
 }
 
 impl<'a> Plan<'a> {
     pub fn create(input: PlanInput<'a, '_>) -> Result<Self, PlanError> {
-        let PlanInput { workspace, changes, held_back, releasers } = input;
+        let PlanInput { workspace, changes, ledger, held_back, releasers } = input;
         let mut issues = vec![];
 
         let released_changes = changes_to_release(changes, held_back, &mut issues);
@@ -45,11 +46,21 @@ impl<'a> Plan<'a> {
 
         let mut releases = vec![];
         for project in workspace.sorted_by_dependency() {
-            let (Some(bump), Some(current)) = (bumps.get(&project.id()), &project.version) else {
+            let (Some(bump), Some(version)) = (bumps.get(&project.id()), &project.version) else {
                 continue;
             };
             let releaser = releasers.get(&project.ecosystem);
             let releaser = releaser.expect("every ecosystem should have a releaser");
+            let current = match ledger.version_of(project) {
+                // Without a version in a file, the ledger can be ahead of what has been tagged
+                Some(last)
+                    if !releaser.stores_versions()
+                        && releaser.version_scheme().compare(last, version).is_gt() =>
+                {
+                    last
+                }
+                _ => version,
+            };
             let Ok(version) = releaser.version_scheme().next(current, *bump) else {
                 issues.push(ValidationIssue::new(format!(
                     "{} has the version {current}, which can't be increased.",
@@ -60,7 +71,7 @@ impl<'a> Plan<'a> {
             let release = Release {
                 project,
                 bump: *bump,
-                tag: format!("{}/{}@{version}", project.ecosystem, project.name),
+                tag: releaser.tag(project, &version),
                 version,
                 notes: collect_release_notes(&released_changes, project),
             };
@@ -239,7 +250,13 @@ mod tests {
     ) -> Result<Plan<'a>, PlanError> {
         let held_back = held_back.iter().map(|name| workspace.get(name).unwrap().id()).collect();
         let releasers = BTreeMap::from([(FAKE.clone(), Box::new(Fake) as Box<dyn Releaser>)]);
-        Plan::create(PlanInput { workspace, changes, held_back: &held_back, releasers: &releasers })
+        Plan::create(PlanInput {
+            workspace,
+            changes,
+            ledger: &Ledger::default(),
+            held_back: &held_back,
+            releasers: &releasers,
+        })
     }
 
     /// Every release as `name version`, with how many notes it got.
