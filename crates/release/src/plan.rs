@@ -6,19 +6,19 @@ use std::{
 use anyhow::Result;
 use polymo_workspace::{Project, ProjectId, Workspace};
 
-use crate::{Bump, Note, Problem, Release, ReleaseNote, interfaces::ReleaseEcosystem};
+use crate::{Bump, ChangeNote, Problem, Release, ReleaseNote, interfaces::ReleaseEcosystem};
 
 pub struct Plan<'a> {
     /// In the order they have to be published, so dependencies come first.
     pub releases: Vec<Release<'a>>,
     /// Without the ones that wait for a project that is held back.
-    pub notes: Vec<Note<'a>>,
+    pub notes: Vec<ChangeNote<'a>>,
     pub problems: Vec<Problem>,
 }
 
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
-    pub notes: Vec<Note<'a>>,
+    pub notes: Vec<ChangeNote<'a>>,
     pub held_back: &'b BTreeSet<ProjectId>,
     pub ecosystem_of: &'b dyn Fn(&Project) -> &'b dyn ReleaseEcosystem,
 }
@@ -62,10 +62,10 @@ impl<'a> Plan<'a> {
 
 /// Leaves out the notes of projects that are held back.
 fn notes_to_release<'a>(
-    notes: Vec<Note<'a>>,
+    notes: Vec<ChangeNote<'a>>,
     held_back: &BTreeSet<ProjectId>,
     problems: &mut Vec<Problem>,
-) -> Vec<Note<'a>> {
+) -> Vec<ChangeNote<'a>> {
     let mut ready = vec![];
     for note in notes {
         let ids = note.changes.iter().map(|change| change.project.id());
@@ -85,7 +85,7 @@ fn notes_to_release<'a>(
     ready
 }
 
-fn find_missing_versions(notes: &[Note]) -> Vec<Problem> {
+fn find_missing_versions(notes: &[ChangeNote]) -> Vec<Problem> {
     let mut problems = vec![];
     for note in notes {
         let projects = note.changes.iter().map(|change| change.project);
@@ -102,7 +102,7 @@ fn find_missing_versions(notes: &[Note]) -> Vec<Problem> {
 }
 
 /// The biggest bump that the notes have for each project.
-fn find_bumps(notes: &[Note]) -> BTreeMap<ProjectId, Bump> {
+fn find_bumps(notes: &[ChangeNote]) -> BTreeMap<ProjectId, Bump> {
     let mut bumps = BTreeMap::new();
     for change in notes.iter().flat_map(|note| &note.changes) {
         if let Some(bump) = change.bump {
@@ -132,7 +132,7 @@ fn add_dependents(
     }
 }
 
-fn find_release_notes(notes: &[Note], project: &Project) -> Vec<ReleaseNote> {
+fn find_release_notes(notes: &[ChangeNote], project: &Project) -> Vec<ReleaseNote> {
     let mut release_notes = vec![];
     for note in notes.iter().filter(|note| !note.text.is_empty()) {
         let own = note.changes.iter().filter(|change| change.project == project);
@@ -194,15 +194,19 @@ mod tests {
         Workspace::new(PathBuf::new(), projects.into(), &BTreeMap::new()).unwrap()
     }
 
-    fn note<'a>(workspace: &'a Workspace, changes: &[(&str, &str)], text: &str) -> Note<'a> {
+    fn note<'a>(workspace: &'a Workspace, changes: &[(&str, &str)], text: &str) -> ChangeNote<'a> {
         let changes = changes.iter().map(|(name, bump)| Change {
             project: workspace.get(name).unwrap(),
             bump: Bump::parse(bump).unwrap(),
         });
-        Note { file: "note.md".into(), changes: changes.collect(), text: text.into() }
+        ChangeNote { file: "note.md".into(), changes: changes.collect(), text: text.into() }
     }
 
-    fn plan<'a>(workspace: &'a Workspace, notes: Vec<Note<'a>>, held_back: &[&str]) -> Plan<'a> {
+    fn plan<'a>(
+        workspace: &'a Workspace,
+        notes: Vec<ChangeNote<'a>>,
+        held_back: &[&str],
+    ) -> Plan<'a> {
         let held_back = held_back.iter().map(|name| workspace.get(name).unwrap().id()).collect();
         Plan::create(PlanInput {
             workspace,
