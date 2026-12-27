@@ -62,7 +62,7 @@ impl<'a> Plan<'a> {
                 bump: *bump,
                 tag: format!("{}/{}@{version}", project.ecosystem, project.name),
                 version,
-                notes: find_release_notes(&released_changes, project),
+                notes: collect_release_notes(&released_changes, project),
             };
             issues.extend(releaser.validate_release(&workspace.root, &release)?);
             releases.push(release);
@@ -146,7 +146,7 @@ fn bump_dependents(
     }
 }
 
-fn find_release_notes(changes: &[Change], project: &Project) -> Vec<ReleaseNote> {
+fn collect_release_notes(changes: &[Change], project: &Project) -> Vec<ReleaseNote> {
     let mut notes = vec![];
     for change in changes.iter().filter(|change| !change.description.is_empty()) {
         let own = change.bumps.iter().filter(|own| own.project == project);
