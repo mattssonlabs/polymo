@@ -148,17 +148,19 @@ fn find_texts(notes: &[Note], project: &Project) -> Vec<Text> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use polymo_workspace::Ecosystem;
+    use polymo_workspace::{Ecosystem, EcosystemId, Visibility};
 
     use super::*;
     use crate::Change;
+
+    static FAKE: EcosystemId = EcosystemId::new("fake");
 
     /// A language where nothing has to be read or written.
     struct Fake;
 
     impl Ecosystem for Fake {
-        fn id(&self) -> &'static str {
-            "fake"
+        fn id(&self) -> &EcosystemId {
+            &FAKE
         }
 
         fn find_projects(&self, _root: &Path) -> Result<Vec<Project>> {
@@ -183,10 +185,10 @@ mod tests {
         ];
         let projects = uses.map(|(name, uses)| Project {
             path: name.into(),
-            ecosystem: "fake".into(),
+            ecosystem: FAKE.clone(),
             name: name.into(),
             version: Some("1.0.0".into()),
-            published: Some(false),
+            visibility: Some(Visibility::Private),
             uses: uses.into_iter().map(Into::into).collect(),
         });
         Workspace::new(PathBuf::new(), projects.into(), &[]).unwrap()

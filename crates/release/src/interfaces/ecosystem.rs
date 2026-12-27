@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::Result;
-use polymo_workspace::{Ecosystem, Project};
+use polymo_workspace::{Ecosystem, Project, Version};
 
 use crate::{Release, SemanticVersions, VersionScheme};
 
@@ -23,7 +23,7 @@ pub trait ReleaseEcosystem: Ecosystem {
         &self,
         _root: &Path,
         _project: &Project,
-        _version: &str,
+        _version: &Version,
     ) -> Result<Option<String>> {
         Ok(None)
     }

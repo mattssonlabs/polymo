@@ -43,7 +43,7 @@ impl<'a> ReleaseTool<'a> {
 
     fn ecosystem_of(&self, project: &Project) -> &'a dyn ReleaseEcosystem {
         let mut ecosystems = self.config.ecosystems.iter();
-        let found = ecosystems.find(|ecosystem| ecosystem.id() == project.ecosystem);
+        let found = ecosystems.find(|ecosystem| *ecosystem.id() == project.ecosystem);
         found.expect("the workspace was loaded with the same ecosystems").as_ref()
     }
 
@@ -75,8 +75,8 @@ impl<'a> ReleaseTool<'a> {
         let before = Ledger::parse(repository.read_from(base, LEDGER_FILE)?.as_deref())?;
         let now = Ledger::load(&self.workspace.root)?;
         let is_new = |project: &&Project| {
-            let key = project.key();
-            now.version_of(&key).is_some() && now.version_of(&key) != before.version_of(&key)
+            let version = now.version_of(project);
+            version.is_some() && version != before.version_of(project)
         };
         let change = PullRequestChange {
             workspace: self.workspace,
@@ -112,9 +112,11 @@ impl<'a> ReleaseTool<'a> {
             };
             let (before, now) = (read(&before)?, read(&now)?);
             let projects = self.workspace.projects().iter();
-            for project in projects.filter(|project| project.ecosystem == ecosystem.id()) {
+            for project in projects.filter(|project| project.ecosystem == *ecosystem.id()) {
                 let find = |lock: &'_ BTreeMap<String, BTreeSet<String>>| {
-                    lock.get(&project.path).or_else(|| lock.get(&project.name)).cloned()
+                    lock.get(project.path.as_str())
+                        .or_else(|| lock.get(project.name.as_str()))
+                        .cloned()
                 };
                 // A new project has no earlier dependencies to compare with
                 let (Some(before), Some(now)) = (find(&before), find(&now)) else { continue };
@@ -138,7 +140,7 @@ impl<'a> ReleaseTool<'a> {
     fn write(&self, releases: &[Release], notes: &[Note]) -> Result<()> {
         let root = &self.workspace.root;
         for ecosystem in &self.config.ecosystems {
-            let is_own = |release: &&Release| release.project.ecosystem == ecosystem.id();
+            let is_own = |release: &&Release| release.project.ecosystem == *ecosystem.id();
             let own: Vec<_> = releases.iter().filter(is_own).collect();
             if !own.is_empty() {
                 ecosystem.write_versions(root, &own)?;
