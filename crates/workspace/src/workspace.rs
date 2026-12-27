@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::PathBuf, thread};
+use std::{
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    path::PathBuf,
+    thread,
+};
 
 use anyhow::{Context, Result, anyhow, bail};
 use polymo_dependencies::{Cycle, Dependency, DependencyGraph};
@@ -8,9 +12,12 @@ use crate::{Ecosystem, Project, ProjectId};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
-pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a Project> {
+fn find_project<'a>(
+    projects: &'a BTreeMap<ProjectId, Project>,
+    reference: &str,
+) -> Result<&'a Project> {
     let find = |matches: &dyn Fn(&Project) -> bool| -> Vec<&Project> {
-        projects.iter().filter(|project| matches(project)).collect()
+        projects.values().filter(|project| matches(project)).collect()
     };
     let mut found =
         find(&|project| project.name == reference || project.id().to_string() == reference);
@@ -30,15 +37,13 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
 #[derive(Debug)]
 pub struct Workspace {
     pub root: PathBuf,
-    projects: Vec<Project>,
-    /// Where each project is in `projects`.
-    indexes: BTreeMap<ProjectId, usize>,
+    projects: BTreeMap<ProjectId, Project>,
     dependency_graph: DependencyGraph<ProjectId>,
 }
 
 impl Workspace {
     /// Declared dependencies are the ones that no manifest can list, like a website that depends on
-    /// a Rust package. Each project is written in a way that [`find_project`] understands.
+    /// a Rust package. Each project is written in a way that [`Workspace::get`] understands.
     pub fn load(
         root: PathBuf,
         ecosystems: &[&dyn Ecosystem],
@@ -71,45 +76,45 @@ impl Workspace {
 
     pub fn new(
         root: PathBuf,
-        mut projects: Vec<Project>,
+        found: Vec<Project>,
         declared_dependencies: &BTreeMap<String, Vec<String>>,
     ) -> Result<Self> {
-        projects.sort_by_cached_key(|project| (project.path.clone(), project.id()));
-        let mut indexes = BTreeMap::new();
-        for (index, project) in projects.iter().enumerate() {
-            if let Some(other) = indexes.insert(project.id(), index) {
-                bail!(
+        let mut projects = BTreeMap::new();
+        for project in found {
+            match projects.entry(project.id()) {
+                Entry::Vacant(entry) => entry.insert(project),
+                Entry::Occupied(entry) => bail!(
                     "{} and {} are both called {}. Rename one of them.",
-                    projects[other].path,
+                    entry.get().path,
                     project.path,
-                    project.id(),
-                );
-            }
+                    entry.key(),
+                ),
+            };
         }
-        for project in &mut projects {
+        let ids: BTreeSet<_> = projects.keys().cloned().collect();
+        for (own_id, project) in &mut projects {
             // Python projects can list themselves, to combine their optional dependencies
-            let own_id = project.id();
-            project.dependencies.retain(|id| *id != own_id && indexes.contains_key(id));
+            project.dependencies.retain(|id| id != own_id && ids.contains(id));
         }
         for (dependent, dependencies) in declared_dependencies {
-            let dependent = indexes[&find_project(&projects, dependent)?.id()];
+            let dependent = find_project(&projects, dependent)?.id();
             for dependency in dependencies {
-                let id = find_project(&projects, dependency)?.id();
-                projects[dependent].dependencies.insert(id);
+                let dependency = find_project(&projects, dependency)?.id();
+                let project = projects.get_mut(&dependent).expect("the project should be found");
+                project.dependencies.insert(dependency);
             }
         }
-        let dependencies = projects.iter().flat_map(|project| {
-            let ids = project.dependencies.iter().cloned();
-            ids.map(|id| Dependency { dependent: project.id(), dependency: id })
+        let dependencies = projects.iter().flat_map(|(id, project)| {
+            let dependencies = project.dependencies.iter().cloned();
+            dependencies.map(|dependency| Dependency { dependent: id.clone(), dependency })
         });
-        let dependency_graph = DependencyGraph::new(projects.iter().map(Project::id), dependencies)
-            .map_err(explain_cycle)?;
-        Ok(Self { root, projects, indexes, dependency_graph })
+        let dependency_graph = DependencyGraph::new(ids, dependencies).map_err(explain_cycle)?;
+        Ok(Self { root, projects, dependency_graph })
     }
 
-    /// Sorted by folder.
-    pub fn projects(&self) -> &[Project] {
-        &self.projects
+    /// Sorted by id.
+    pub fn projects(&self) -> impl Iterator<Item = &Project> {
+        self.projects.values()
     }
 
     /// Only direct ones.
@@ -117,16 +122,12 @@ impl Workspace {
         self.dependency_graph
             .dependencies_of(&project.id())
             .into_iter()
-            .map(|id| self.get_by_id(id))
+            .map(|id| &self.projects[id])
     }
 
     /// Only direct ones.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
-        self.dependency_graph.dependents_of(&project.id()).into_iter().map(|id| self.get_by_id(id))
-    }
-
-    fn get_by_id(&self, id: &ProjectId) -> &Project {
-        &self.projects[self.indexes[id]]
+        self.dependency_graph.dependents_of(&project.id()).into_iter().map(|id| &self.projects[id])
     }
 
     pub fn get(&self, reference: &str) -> Result<&Project> {
@@ -135,7 +136,7 @@ impl Workspace {
 
     /// The shortest name that `get` finds this project by.
     pub fn name_of(&self, project: &Project) -> String {
-        let same = self.projects.iter().filter(|other| other.name == project.name);
+        let same = self.projects().filter(|other| other.name == project.name);
         if same.count() > 1 { project.id().to_string() } else { project.name.clone() }
     }
 
@@ -147,14 +148,14 @@ impl Workspace {
     pub fn owners_of(&self, file: &RelativePath) -> Vec<&Project> {
         let depth = |project: &Project| project.path.normalize().components().count();
         let is_owner = |project: &&Project| file.starts_with(project.path.normalize());
-        let owners = || self.projects.iter().filter(is_owner);
+        let owners = || self.projects().filter(is_owner);
         let deepest = owners().map(depth).max();
         owners().filter(|project| Some(depth(project)) == deepest).collect()
     }
 
     /// Dependencies come first.
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
-        self.dependency_graph.sorted().into_iter().map(|id| self.get_by_id(id)).collect()
+        self.dependency_graph.sorted().into_iter().map(|id| &self.projects[id]).collect()
     }
 }
 
@@ -242,6 +243,22 @@ mod tests {
     }
 
     #[test]
+    fn sorts_projects_by_id() {
+        assert_eq!(names(load().projects()), ["api", "prices", "ui", "web"]);
+    }
+
+    #[test]
+    fn refuses_two_projects_with_the_same_id() {
+        let projects =
+            ["apps/web", "examples/web"].map(|path| project("node", "web", path, &[])).into();
+        let error = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "apps/web and examples/web are both called node:web. Rename one of them."
+        );
+    }
+
+    #[test]
     fn puts_projects_after_their_dependencies() {
         let workspace = load();
         let sorted = names(workspace.sorted_by_dependency());
@@ -299,7 +316,10 @@ Remove one of these dependencies, or move what they share into another project."
     fn a_project_can_list_itself() {
         let projects = vec![project("python", "dates", "packages/dates", &["dates"])];
         let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
-        assert_eq!(names(workspace.dependents_of(&workspace.projects()[0])), [] as [&str; 0]);
+        assert_eq!(
+            names(workspace.dependents_of(workspace.get("dates").unwrap())),
+            [] as [&str; 0]
+        );
     }
 
     #[test]
