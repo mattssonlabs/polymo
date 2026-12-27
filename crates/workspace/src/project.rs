@@ -19,9 +19,8 @@ pub struct Project {
     pub version: Option<Version>,
     /// `None` when its manifest doesn't say.
     pub visibility: Option<Visibility>,
-    /// Only other projects in the repo, in the same language. Leaves out the ones that only its tests
-    /// need.
-    pub dependencies: Vec<ProjectName>,
+    /// Only other projects in the repo. Leaves out the ones that only its tests need.
+    pub dependencies: Vec<ProjectId>,
 }
 
 impl Project {

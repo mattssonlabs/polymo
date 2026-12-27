@@ -7,7 +7,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use relative_path::RelativePath;
 
-use crate::{Dependency, DependencySource, Ecosystem, Project, ProjectId};
+use crate::{Dependency, DependencySource, Ecosystem, Project};
 
 /// Finds a project by its name, by `ecosystem:name` when several languages have the same name, or by
 /// its folder.
@@ -128,10 +128,9 @@ impl Workspace {
         }
         let mut dependents = vec![BTreeSet::new(); projects.len()];
         for (index, project) in projects.iter().enumerate() {
-            for name in &project.dependencies {
-                let id = ProjectId { ecosystem: project.ecosystem.clone(), name: name.clone() };
+            for id in &project.dependencies {
                 // Python projects can list themselves, to combine their optional dependencies
-                if let Some(dependency) = indexes.get(&id)
+                if let Some(dependency) = indexes.get(id)
                     && *dependency != index
                 {
                     dependents[*dependency].insert(index);
@@ -202,7 +201,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{DeclaredDependencies, EcosystemId, Version, Visibility};
+    use crate::{DeclaredDependencies, EcosystemId, ProjectId, Version, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, dependencies: &[&str]) -> Project {
         Project {
@@ -211,7 +210,10 @@ mod tests {
             name: name.into(),
             version: Some("1.0.0".into()),
             visibility: Some(Visibility::Private),
-            dependencies: dependencies.iter().map(|name| (*name).into()).collect(),
+            dependencies: dependencies
+                .iter()
+                .map(|name| ProjectId { ecosystem: ecosystem.into(), name: (*name).into() })
+                .collect(),
         }
     }
 
