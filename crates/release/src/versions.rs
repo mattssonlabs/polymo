@@ -10,21 +10,23 @@ pub trait VersionScheme {
     fn next(&self, version: &Version, bump: Bump) -> Result<Version>;
 }
 
-/// <https://semver.org>, which npm and Cargo follow.
+/// <https://semver.org>
 pub struct SemanticVersions;
 
 impl VersionScheme for SemanticVersions {
     fn next(&self, version: &Version, bump: Bump) -> Result<Version> {
         let current = semver::Version::parse(version.as_str())?;
         let semver::Version { major, minor, patch, .. } = current;
-        // 2.0.0-beta.1 is a step towards 2.0.0, so the smaller parts don't increase again
-        let is_step = |bump| !current.pre.is_empty() && bump;
+        // 2.0.0-beta.1 comes before 2.0.0, so the next major after it is 2.0.0 and not 3.0.0
+        let is_prerelease = !current.pre.is_empty();
         let next = match bump {
-            Bump::Major if is_step(minor == 0 && patch == 0) => semver::Version::new(major, 0, 0),
+            Bump::Major if is_prerelease && minor == 0 && patch == 0 => {
+                semver::Version::new(major, 0, 0)
+            }
             Bump::Major => semver::Version::new(major + 1, 0, 0),
-            Bump::Minor if is_step(patch == 0) => semver::Version::new(major, minor, 0),
+            Bump::Minor if is_prerelease && patch == 0 => semver::Version::new(major, minor, 0),
             Bump::Minor => semver::Version::new(major, minor + 1, 0),
-            Bump::Patch if is_step(true) => semver::Version { pre: Prerelease::EMPTY, ..current },
+            Bump::Patch if is_prerelease => semver::Version { pre: Prerelease::EMPTY, ..current },
             Bump::Patch => semver::Version::new(major, minor, patch + 1),
         };
         Ok(next.to_string().into())

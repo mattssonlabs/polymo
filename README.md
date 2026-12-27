@@ -8,8 +8,9 @@ Tools for repositories with projects in several languages.
 
 | Folder | What's in it |
 | --- | --- |
-| [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
-| [`crates/release`](crates/release) | Polymo Release, which turns notes about changes into new versions. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
+| [`crates/dependencies`](crates/dependencies) | A generic dependency graph with topological sorting and cycle detection |
+| [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
+| [`crates/release`](crates/release) | Release planning that turns notes about changes into new versions |
 
 ## Work on it
 

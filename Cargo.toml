@@ -1,9 +1,6 @@
 [workspace]
 resolver = "3"
-members = [
-    "crates/release",
-    "crates/workspace",
-]
+members = ["crates/dependencies", "crates/release", "crates/workspace"]
 
 [workspace.package]
 edition = "2024"
@@ -12,9 +9,12 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 derive_more = { version = "2.1.1", features = ["display", "from"] }
-semver = "1.0.28"
-
+indexmap = "2.15.0"
+petgraph = { version = "0.8.3", default-features = false, features = ["graphmap", "std"] }
+polymo-dependencies = { path = "crates/dependencies" }
 polymo-workspace = { path = "crates/workspace" }
+relative-path = "2.1.0"
+semver = "1.0.28"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

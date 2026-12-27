@@ -1,8 +1,3 @@
-//! Polymo Release. Turns notes about changes into new versions, changelogs and published packages.
-//!
-//! Everything that depends on a language, a registry or a host is behind one of the
-//! [`interfaces`]. This crate doesn't depend on any crate that implements them.
-
 pub mod interfaces;
 
 mod model;

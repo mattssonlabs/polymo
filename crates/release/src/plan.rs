@@ -4,13 +4,13 @@ use std::{
 };
 
 use anyhow::Result;
-use polymo_workspace::{Project, Workspace};
+use polymo_workspace::{Project, ProjectId, Workspace};
 
 use crate::{Bump, Note, Problem, Release, Text, interfaces::ReleaseEcosystem};
 
 /// Which projects get a new version.
 pub struct Plan<'a> {
-    /// In the order they have to be published, so a project comes after the ones it uses.
+    /// In the order they have to be published, so dependencies come first.
     pub releases: Vec<Release<'a>>,
     /// The notes these releases use up.
     pub notes: Vec<Note<'a>>,
@@ -20,7 +20,7 @@ pub struct Plan<'a> {
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
     pub notes: Vec<Note<'a>>,
-    pub held_back: &'b BTreeSet<&'a Project>,
+    pub held_back: &'b BTreeSet<ProjectId>,
     pub ecosystem_of: &'b dyn Fn(&Project) -> &'b dyn ReleaseEcosystem,
 }
 
@@ -29,19 +29,21 @@ impl<'a> Plan<'a> {
         let PlanInput { workspace, notes, held_back, ecosystem_of } = input;
         let mut problems = vec![];
 
-        let notes = find_ready(notes, workspace, held_back, &mut problems);
+        let notes = find_ready(notes, held_back, &mut problems);
         let bumps = find_bumps(&notes, workspace, held_back, &mut problems);
 
         let mut releases = vec![];
-        for project in workspace.sorted_by_use() {
-            let (Some(bump), Some(current)) = (bumps.get(project), &project.version) else {
+        for project in workspace.sorted_by_dependency() {
+            let (Some(bump), Some(current)) = (bumps.get(&project.id()), &project.version) else {
                 continue;
             };
             let ecosystem = ecosystem_of(project);
-            let Ok(version) = ecosystem.versions().next(current, *bump) else {
-                let name = workspace.name_of(project);
+            let Ok(version) = ecosystem.version_scheme().next(current, *bump) else {
                 problems.push(Problem::new(
-                    format!("{name} has the version {current}, which can't be increased."),
+                    format!(
+                        "{} has the version {current}, which can't be increased.",
+                        project.id()
+                    ),
                     "",
                 ));
                 continue;
@@ -64,18 +66,17 @@ impl<'a> Plan<'a> {
 /// Leaves out the notes of projects that are held back.
 fn find_ready<'a>(
     notes: Vec<Note<'a>>,
-    workspace: &Workspace,
-    held_back: &BTreeSet<&Project>,
+    held_back: &BTreeSet<ProjectId>,
     problems: &mut Vec<Problem>,
 ) -> Vec<Note<'a>> {
     let mut ready = vec![];
     for note in notes {
-        let projects = note.changes.iter().map(|change| change.project);
-        let waiting: Vec<_> = projects.filter(|project| held_back.contains(project)).collect();
+        let ids = note.changes.iter().map(|change| change.project.id());
+        let waiting: Vec<_> = ids.filter(|id| held_back.contains(id)).collect();
         if waiting.is_empty() {
             ready.push(note);
         } else if waiting.len() < note.changes.len() {
-            let names: Vec<_> = waiting.iter().map(|project| workspace.name_of(project)).collect();
+            let names: Vec<_> = waiting.iter().map(ProjectId::to_string).collect();
             problems.push(Problem::new(
                 format!(
                     "{} lists {}, which is held back, together with projects that aren't.",
@@ -89,23 +90,19 @@ fn find_ready<'a>(
     ready
 }
 
-fn find_bumps<'a>(
-    notes: &[Note<'a>],
-    workspace: &'a Workspace,
-    held_back: &BTreeSet<&Project>,
+fn find_bumps(
+    notes: &[Note],
+    workspace: &Workspace,
+    held_back: &BTreeSet<ProjectId>,
     problems: &mut Vec<Problem>,
-) -> BTreeMap<&'a Project, Bump> {
+) -> BTreeMap<ProjectId, Bump> {
     let mut bumps = BTreeMap::new();
     for note in notes {
         for change in &note.changes {
             let project = change.project;
             if project.version.is_none() {
                 problems.push(Problem::new(
-                    format!(
-                        "{} lists {}, which has no version.",
-                        note.file,
-                        workspace.name_of(project)
-                    ),
+                    format!("{} lists {}, which has no version.", note.file, project.id()),
                     format!(
                         "Add one to its manifest in {}, or remove it from the note.",
                         project.path
@@ -113,21 +110,19 @@ fn find_bumps<'a>(
                 ));
             } else if let Some(bump) = change.bump {
                 bumps
-                    .entry(project)
+                    .entry(project.id())
                     .and_modify(|current| *current = max(*current, bump))
                     .or_insert(bump);
             }
         }
     }
-    // A project that only uses something that changed gets the smallest new version. This also goes
-    // through the projects it adds, for projects that use each other in several steps.
-    let mut queue: Vec<_> = bumps.keys().copied().collect();
-    while let Some(project) = queue.pop() {
-        for user in workspace.users_of(project) {
-            if user.version.is_some() && !held_back.contains(user) && !bumps.contains_key(user) {
-                bumps.insert(user, Bump::Patch);
-                queue.push(user);
-            }
+    // Dependencies come first, so this also reaches the dependents of the projects it adds
+    for project in workspace.sorted_by_dependency() {
+        let mut dependencies = workspace.dependencies_of(project);
+        let has_new_dependency =
+            dependencies.any(|dependency| bumps.contains_key(&dependency.id()));
+        if has_new_dependency && project.version.is_some() && !held_back.contains(&project.id()) {
+            bumps.entry(project.id()).or_insert(Bump::Patch);
         }
     }
     bumps
@@ -148,10 +143,10 @@ fn find_texts(notes: &[Note], project: &Project) -> Vec<Text> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use polymo_workspace::{Ecosystem, EcosystemId, Visibility};
+    use polymo_workspace::{Ecosystem, EcosystemId, Version, Visibility};
 
     use super::*;
-    use crate::Change;
+    use crate::{Change, SemanticVersions, VersionScheme};
 
     static FAKE: EcosystemId = EcosystemId::new("fake");
 
@@ -166,32 +161,43 @@ mod tests {
         fn find_projects(&self, _root: &Path) -> Result<Vec<Project>> {
             Ok(vec![])
         }
+
+        fn validate_version(&self, _version: &Version) -> Result<()> {
+            Ok(())
+        }
     }
 
     impl ReleaseEcosystem for Fake {
         fn write_versions(&self, _root: &Path, _releases: &[&Release]) -> Result<()> {
             Ok(())
         }
+
+        fn version_scheme(&self) -> &dyn VersionScheme {
+            &SemanticVersions
+        }
     }
 
-    /// `prices` is used by `api` and `ui`, and `ui` by `admin` and `web`.
+    /// `api` and `ui` depend on `prices`, and `admin` and `web` on `ui`.
     fn workspace() -> Workspace {
-        let uses = [
+        let dependencies = [
             ("prices", vec![]),
             ("api", vec!["prices"]),
             ("ui", vec!["prices"]),
             ("admin", vec!["ui"]),
             ("web", vec!["ui"]),
         ];
-        let projects = uses.map(|(name, uses)| Project {
+        let projects = dependencies.map(|(name, dependencies)| Project {
             path: name.into(),
             ecosystem: FAKE.clone(),
             name: name.into(),
             version: Some("1.0.0".into()),
             visibility: Some(Visibility::Private),
-            uses: uses.into_iter().map(Into::into).collect(),
+            dependencies: dependencies
+                .into_iter()
+                .map(|name| ProjectId::new(FAKE.clone(), name.into()))
+                .collect(),
         });
-        Workspace::new(PathBuf::new(), projects.into(), &[]).unwrap()
+        Workspace::new(PathBuf::new(), projects.into(), &BTreeMap::new()).unwrap()
     }
 
     fn note<'a>(workspace: &'a Workspace, changes: &[(&str, &str)], text: &str) -> Note<'a> {
@@ -203,7 +209,7 @@ mod tests {
     }
 
     fn plan<'a>(workspace: &'a Workspace, notes: Vec<Note<'a>>, held_back: &[&str]) -> Plan<'a> {
-        let held_back = held_back.iter().map(|name| workspace.get(name).unwrap()).collect();
+        let held_back = held_back.iter().map(|name| workspace.get(name).unwrap().id()).collect();
         Plan::create(PlanInput {
             workspace,
             notes,
@@ -228,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn the_biggest_type_wins_and_reaches_every_user() {
+    fn the_biggest_type_wins_and_reaches_every_dependent() {
         let workspace = workspace();
         let notes = vec![
             note(&workspace, &[("prices", "minor"), ("api", "none")], "Prices in SEK"),
