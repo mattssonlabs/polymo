@@ -29,7 +29,7 @@ Only the projects in the list get the text. A project that uses a changed one in
 | Command | What it does |
 | --- | --- |
 | `polymo release add` | Adds a note |
-| `polymo release check` | Fails if a pull request changes a project without a note |
+| `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 

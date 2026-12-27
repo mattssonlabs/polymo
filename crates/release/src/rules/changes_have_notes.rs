@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 use globset::{Glob, GlobSet};
+use polymo_workspace::Project;
 
 use crate::{
     Problem,
@@ -37,18 +38,29 @@ impl Rule for ChangesHaveNotes {
             .chain(change.held_back.iter().copied())
             .collect();
 
+        let find_reason = |project: &Project| {
+            if changed.contains(project) {
+                return Some("changed".into());
+            }
+            // A lockfile isn't part of what others install, so it only matters for the rest
+            let updates = change.updates.get(project).filter(|_| !project.is_published())?;
+            let more = match updates.len().saturating_sub(3) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            Some(format!("gets {}{more}", updates[..updates.len().min(3)].join(", ")))
+        };
         let projects = workspace.projects().iter();
         Ok(projects
-            .filter(|project| project.version.is_some())
-            .filter(|project| changed.contains(project) && !covered.contains(project))
-            .map(|project| {
-                let name = workspace.name_of(project);
-                Problem::new(
-                    format!("{name} changed, but no note in this pull request releases it."),
+            .filter(|project| project.version.is_some() && !covered.contains(project))
+            .filter_map(|project| {
+                let (name, reason) = (workspace.name_of(project), find_reason(project)?);
+                Some(Problem::new(
+                    format!("{name} {reason}, but no note in this pull request releases it."),
                     format!(
                         "Run `polymo release add {name}=patch -m \"<what people will notice>\"`, with an empty text if they won't notice anything.",
                     ),
-                )
+                ))
             })
             .collect())
     }

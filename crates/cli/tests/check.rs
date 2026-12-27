@@ -44,6 +44,19 @@ fn a_note_lists_the_projects_that_use_a_package() {
 }
 
 #[test]
+fn a_dependency_update_needs_a_note() {
+    let repo = Repo::new();
+    repo.git("switch -q -c feature");
+    // Only the lockfile changes, like with `cargo update`
+    repo.replace("Cargo.lock", "1.0.19", "1.0.18");
+    repo.commit();
+    let output = repo.polymo_fails("release check", "api gets itoa 1.0.18, but no note");
+    assert_eq!(output.lines().count(), 1, "{output}");
+    repo.note("one", "api: patch", "");
+    repo.polymo_passes("release check");
+}
+
+#[test]
 fn an_app_can_be_kept_from_using_the_code_of_a_library() {
     let repo = Repo::new();
     repo.write("polymo.toml", "release.rules = [\"published-code-is-installed\"]\n");

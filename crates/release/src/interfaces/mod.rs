@@ -5,7 +5,7 @@ mod notes;
 mod repository;
 mod rule;
 
-pub use ecosystem::ReleaseEcosystem;
+pub use ecosystem::{Lockfile, ReleaseEcosystem};
 pub use notes::NoteStore;
 pub use repository::Repository;
 pub use rule::{PullRequestChange, Rule};

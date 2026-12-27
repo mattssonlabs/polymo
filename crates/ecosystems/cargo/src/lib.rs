@@ -3,9 +3,13 @@
 use std::path::Path;
 
 use anyhow::Result;
-use polymo_release::{Release, interfaces::ReleaseEcosystem};
+use polymo_release::{
+    Release,
+    interfaces::{Lockfile, ReleaseEcosystem},
+};
 use polymo_workspace::{Ecosystem, Project};
 
+mod lockfile;
 mod manifest;
 mod metadata;
 
@@ -33,5 +37,9 @@ impl ReleaseEcosystem for Cargo {
         _version: &str,
     ) -> Result<Option<String>> {
         manifest::find_problem(root, project)
+    }
+
+    fn lockfile(&self) -> Option<&dyn Lockfile> {
+        Some(&lockfile::CargoLock)
     }
 }

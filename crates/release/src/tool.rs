@@ -1,6 +1,9 @@
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use polymo_workspace::{Project, Workspace};
 
 use crate::{
@@ -80,6 +83,7 @@ impl<'a> ReleaseTool<'a> {
             files: repository.changed_files(base)?,
             notes: notes.read(self.workspace)?.0,
             releases: self.workspace.projects().iter().filter(is_new).collect(),
+            updates: self.find_updates(base)?,
             held_back: self.held_back.clone(),
         };
         let mut problems = self.plan()?.problems;
@@ -87,6 +91,40 @@ impl<'a> ReleaseTool<'a> {
             problems.extend(rule.check(&change)?);
         }
         Ok(problems)
+    }
+
+    /// Compares every lockfile with the one on `base`.
+    fn find_updates(&self, base: &str) -> Result<BTreeMap<&'a Project, Vec<String>>> {
+        let mut updates = BTreeMap::new();
+        for ecosystem in &self.config.ecosystems {
+            let Some(lockfile) = ecosystem.lockfile() else { continue };
+            let Some(before) = self.config.repository.read_from(base, lockfile.path())? else {
+                continue;
+            };
+            let Ok(now) = fs::read_to_string(self.workspace.root.join(lockfile.path())) else {
+                continue;
+            };
+            if before == now {
+                continue;
+            }
+            let read = |content| {
+                lockfile.read(content).with_context(|| format!("Can't read {}", lockfile.path()))
+            };
+            let (before, now) = (read(&before)?, read(&now)?);
+            let projects = self.workspace.projects().iter();
+            for project in projects.filter(|project| project.ecosystem == ecosystem.id()) {
+                let find = |lock: &'_ BTreeMap<String, BTreeSet<String>>| {
+                    lock.get(&project.path).or_else(|| lock.get(&project.name)).cloned()
+                };
+                // A new project has no earlier dependencies to compare with
+                let (Some(before), Some(now)) = (find(&before), find(&now)) else { continue };
+                let new: Vec<_> = now.difference(&before).cloned().collect();
+                if !new.is_empty() {
+                    updates.insert(project, new);
+                }
+            }
+        }
+        Ok(updates)
     }
 
     /// Writes the new versions, changelogs and lockfiles, and removes the notes.

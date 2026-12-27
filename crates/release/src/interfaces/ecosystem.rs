@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use anyhow::Result;
 use polymo_workspace::{Ecosystem, Project};
@@ -24,4 +27,17 @@ pub trait ReleaseEcosystem: Ecosystem {
     ) -> Result<Option<String>> {
         Ok(None)
     }
+
+    /// Tells which projects a dependency update reaches, since it doesn't change their own files.
+    fn lockfile(&self) -> Option<&dyn Lockfile> {
+        None
+    }
+}
+
+pub trait Lockfile {
+    /// Relative to the root of the repo.
+    fn path(&self) -> &str;
+
+    /// The exact external dependencies of each project, by the project's name or folder.
+    fn read(&self, content: &str) -> Result<BTreeMap<String, BTreeSet<String>>>;
 }

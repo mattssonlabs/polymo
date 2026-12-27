@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use polymo_workspace::{Project, Workspace};
@@ -19,6 +19,8 @@ pub struct PullRequestChange<'a> {
     pub notes: Vec<Note<'a>>,
     /// Projects that this pull request itself gives a new version, which only a release does.
     pub releases: BTreeSet<&'a Project>,
+    /// External dependencies that a project gets a new version of.
+    pub updates: BTreeMap<&'a Project, Vec<String>>,
     pub held_back: BTreeSet<&'a Project>,
 }
 
