@@ -1,4 +1,4 @@
-//! What every part of Polymo builds on: the projects in a repo, and how they depend on each other.
+//! The projects in a repo, and how they depend on each other.
 
 mod dependency_source;
 mod ecosystem;
