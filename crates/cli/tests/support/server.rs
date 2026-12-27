@@ -1,4 +1,4 @@
-//! Stands in for crates.io and GitHub, so that tests never publish anything.
+//! Stands in for npm, crates.io and GitHub, so that tests never publish anything.
 
 use std::{
     collections::BTreeMap,
@@ -81,6 +81,8 @@ impl Server {
         let parts: Vec<_> = path.trim_matches('/').split('/').collect();
         let is_read = *request.method() == Method::Get;
         match (parts[0], is_read) {
+            ("npm", true) => self.read_npm(&parts[1..].join("/")),
+            ("npm", false) => self.upload_npm(&body),
             ("cargo", true) => self.read_cargo(&parts[1..]),
             ("cargo", false) => self.upload_cargo(&body),
             ("repos", true) => self.read_github(&parts[1..3].join("/"), &parts[3..].join("/")),
@@ -120,6 +122,28 @@ impl Server {
         packages
             .filter_map(|(key, content)| Some((key.strip_prefix(&prefix)?.into(), content.clone())))
             .collect()
+    }
+
+    fn read_npm(&self, name: &str) -> Answer {
+        let found = self.find("npm", name);
+        let versions: BTreeMap<_, Value> = found
+            .iter()
+            .map(|(version, content)| (version, serde_json::from_slice(content).unwrap()))
+            .collect();
+        match found.keys().next_back() {
+            None => json_answer(404, &json!({ "error": "Not found" })),
+            Some(latest) => json_answer(
+                200,
+                &json!({ "name": name, "versions": versions, "dist-tags": { "latest": latest } }),
+            ),
+        }
+    }
+
+    fn upload_npm(&self, body: &[u8]) -> Answer {
+        let package: Value = serde_json::from_slice(body).unwrap();
+        let (version, manifest) = package["versions"].as_object().unwrap().iter().next().unwrap();
+        let name = package["name"].as_str().unwrap();
+        self.upload(format!("npm {name} {version}"), manifest.to_string().into_bytes())
     }
 
     fn read_cargo(&self, parts: &[&str]) -> Answer {

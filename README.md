@@ -6,7 +6,7 @@ Tools for repositories with projects in several languages.
 
 ## Polymo Release
 
-Turns notes about changes into new versions, changelogs, tags and published packages. It works for Rust projects in a Cargo workspace, and it finds them by itself.
+Turns notes about changes into new versions, changelogs, tags and published packages. It works the same for JavaScript and TypeScript (pnpm) and Rust (Cargo), and it finds the projects by itself.
 
 A pull request adds a note, in the format of [Changesets](https://changesets.dev):
 
@@ -16,15 +16,15 @@ polymo release add ui=minor web=minor admin=none -m "The date picker is faster"
 
 ```md
 ---
-"cargo:ui": minor
-"cargo:web": minor
-"cargo:admin": none
+"node:ui": minor
+"node:web": minor
+"node:admin": none
 ---
 
 The date picker is faster
 ```
 
-Only the projects in the list get the text. Every project has an id with its language, like `cargo:web`. The name is enough when no other language has a project with the same one.
+Only the projects in the list get the text. Every project has an id with its language, like `node:web`. The name is enough when no other language has a project with the same one.
 
 - **Every changed project needs a note.** `none` says that nobody will notice the change, like for a refactor or a new linter. It doesn't release the project, so the change goes out with its next release.
 - **A new version also releases the projects that depend on the code in the repo,** because that's how they get it. `none` then says that nobody will notice anything there. An app that installs a published version from a registry keeps the version it has.
@@ -50,6 +50,7 @@ Most languages publish a project unless it says otherwise. Polymo wants every pr
 
 | Language | Where | Public | Private |
 | --- | --- | --- | --- |
+| JavaScript and TypeScript | `package.json` | `"private": false`, or any `publishConfig` | `"private": true` |
 | Rust | `Cargo.toml` | `publish = true`, or a list of registries | `publish = false` |
 
 ### When publishing fails halfway
@@ -63,6 +64,10 @@ Run `polymo release publish` again on the same commit. It asks every registry, a
 Everything has a default. To change something, add a `polymo.toml` to the root of the repo:
 
 ```toml
+# The ones that no manifest can list. The website depends on a Rust package here.
+[dependencies]
+web = ["prices"]
+
 [release]
 main-branch = "main"
 hold-back = ["admin"]
@@ -84,7 +89,7 @@ targets = ["git-tag", "github-release"]
 
 ## Work on it
 
-The tests never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for crates.io and GitHub.
+The tests need Node.js, pnpm and Rust. They never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for npm, crates.io and GitHub.
 
 ```sh
 cargo test --workspace

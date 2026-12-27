@@ -9,6 +9,7 @@ use polymo_cargo::{Cargo, CargoReleaser};
 use polymo_changesets::Changesets;
 use polymo_git::Git;
 use polymo_github::GitHub;
+use polymo_node::{Node, NodeReleaser};
 use polymo_release::{
     ByType, Config,
     interfaces::{Releaser, Rule, Target},
@@ -27,12 +28,15 @@ const FILE: &str = "polymo.toml";
 struct File {
     /// Built-in ones by name.
     ecosystems: Vec<BuiltInEcosystem>,
+    /// The ones that no manifest can list, like a website that depends on a Rust package.
+    dependencies: BTreeMap<String, Vec<String>>,
     release: ReleaseSettings,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum BuiltInEcosystem {
+    Node,
     Cargo,
 }
 
@@ -66,8 +70,12 @@ enum BuiltInTarget {
 
 impl Default for File {
     fn default() -> Self {
-        use BuiltInEcosystem::Cargo;
-        Self { ecosystems: vec![Cargo], release: ReleaseSettings::default() }
+        use BuiltInEcosystem::{Cargo, Node};
+        Self {
+            ecosystems: vec![Node, Cargo],
+            dependencies: BTreeMap::new(),
+            release: ReleaseSettings::default(),
+        }
     }
 }
 
@@ -88,13 +96,14 @@ impl Default for ReleaseSettings {
 pub struct Setup {
     root: PathBuf,
     ecosystems: Vec<Box<dyn Ecosystem>>,
+    dependencies: BTreeMap<String, Vec<String>>,
     pub release: Config,
 }
 
 impl Setup {
     pub fn load_workspace(&self) -> Result<Workspace> {
         let ecosystems: Vec<_> = self.ecosystems.iter().map(AsRef::as_ref).collect();
-        Workspace::load(self.root.clone(), &ecosystems, &BTreeMap::new())
+        Workspace::load(self.root.clone(), &ecosystems, &self.dependencies)
     }
 }
 
@@ -116,8 +125,11 @@ pub fn load(folder: &Path) -> Result<Setup> {
     } else {
         File::default()
     };
-    let File { ecosystems, release } = file;
+    let File { ecosystems, dependencies, release } = file;
     let languages = ecosystems.into_iter().map(|ecosystem| match ecosystem {
+        BuiltInEcosystem::Node => {
+            Language { ecosystem: Box::new(Node), releaser: Box::new(NodeReleaser) }
+        }
         BuiltInEcosystem::Cargo => {
             Language { ecosystem: Box::new(Cargo), releaser: Box::new(CargoReleaser) }
         }
@@ -144,6 +156,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     Ok(Setup {
         root: root.into(),
         ecosystems,
+        dependencies,
         release: Config {
             releasers,
             notes: Box::new(Changesets { folder: release.notes }),
