@@ -41,6 +41,11 @@ fn a_note_lists_the_projects_that_use_a_package() {
     repo.polymo_fails("release check", "one.md doesn't list api");
     repo.note("one", "prices: minor\napi: none", "Prices in SEK");
     repo.polymo_passes("release check");
+
+    let preview = repo.polymo_passes("release preview");
+    assert!(preview.contains("No user-facing changes in `api`. Is that right?"));
+    let section = "### `prices` (minor)\n\n#### Minor Changes\n\n- Prices in SEK\n";
+    assert!(preview.contains(section), "{preview}");
 }
 
 #[test]

@@ -25,6 +25,15 @@ pub enum Command {
         #[arg(long)]
         since: Option<String>,
     },
+    /// Shows the release notes that a pull request adds
+    Preview {
+        /// What to compare with, instead of the main branch
+        #[arg(long)]
+        since: Option<String>,
+        /// Writes them as a comment on this pull request instead
+        #[arg(long, value_name = "NUMBER")]
+        comment: Option<u64>,
+    },
     /// Shows what the waiting notes will release
     Status {
         #[arg(long)]
@@ -75,6 +84,10 @@ pub fn run(command: &Command, setup: Setup) -> Result<ExitCode> {
             println!("{}", config.notes.add(&workspace, &changes, message.trim())?);
         }
         Command::Check { since } => Problems::check(tool.check(since.as_deref())?)?,
+        Command::Preview { since, comment: None } => print!("{}", tool.preview(since.as_deref())?),
+        Command::Preview { since, comment: Some(number) } => {
+            tool.comment(*number, since.as_deref())?;
+        }
         Command::Status { json } => {
             let Plan { releases, problems, .. } = tool.plan()?;
             Problems::check(problems)?;

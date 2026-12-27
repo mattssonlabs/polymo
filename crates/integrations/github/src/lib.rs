@@ -7,6 +7,9 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use ureq::{Agent, Body, http::Response};
 
+/// Finds Polymo's own comment again.
+const MARKER: &str = "<!-- polymo-release -->";
+
 /// GitHub, with the repo and token that GitHub Actions gives.
 pub struct GitHub {
     agent: Agent,
@@ -21,6 +24,13 @@ struct Created {
 #[derive(Deserialize)]
 struct Found {
     number: u64,
+}
+
+#[derive(Deserialize)]
+struct Comment {
+    id: u64,
+    #[serde(default)]
+    body: Option<String>,
 }
 
 impl Default for GitHub {
@@ -101,6 +111,42 @@ impl Forge for GitHub {
             let changes = json!({ "state": "closed" });
             self.request::<Value>("PATCH", &format!("/pulls/{number}"), Some(&changes))?;
         }
+        Ok(())
+    }
+
+    fn save_comment(&self, pull_request: u64, text: &str) -> Result<()> {
+        let body = json!({ "body": format!("{MARKER}\n{text}") });
+        for page in 1.. {
+            let path = format!("/issues/{pull_request}/comments?per_page=100&page={page}");
+            let comments: Vec<Comment> = self.request("GET", &path, None)?;
+            let is_own = |comment: &&Comment| {
+                comment.body.as_ref().is_some_and(|body| body.starts_with(MARKER))
+            };
+            if let Some(Comment { id, .. }) = comments.iter().find(is_own) {
+                self.request::<Value>("PATCH", &format!("/issues/comments/{id}"), Some(&body))?;
+                return Ok(());
+            }
+            if comments.len() < 100 {
+                break;
+            }
+        }
+        self.request::<Value>("POST", &format!("/issues/{pull_request}/comments"), Some(&body))?;
+        Ok(())
+    }
+
+    fn has_release(&self, tag: &str) -> Result<bool> {
+        let tag = tag.replace('@', "%40").replace('/', "%2F");
+        if self.send("GET", &format!("/releases/tags/{tag}"), None)?.status().is_success() {
+            return Ok(true);
+        }
+        // GitHub gives the same answer when the token isn't allowed to see the repo
+        self.request::<Value>("GET", "", None)?;
+        Ok(false)
+    }
+
+    fn create_release(&self, tag: &str, notes: &str) -> Result<()> {
+        let release = json!({ "tag_name": tag, "name": tag, "body": notes });
+        self.request::<Value>("POST", "/releases", Some(&release))?;
         Ok(())
     }
 }

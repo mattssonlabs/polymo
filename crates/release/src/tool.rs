@@ -16,7 +16,7 @@ use crate::{
     ledger::Ledger,
     plan::PlanInput,
     publish::{PublishInput, publish},
-    text::describe_releases,
+    text::{describe_change, describe_releases},
 };
 
 /// Everything Polymo Release depends on, which the caller chooses.
@@ -159,6 +159,15 @@ impl<'a> ReleaseTool<'a> {
         Ok(updates)
     }
 
+    /// The release notes that a pull request adds, as a comment for whoever reviews it.
+    pub fn preview(&self, base: Option<&str>) -> Result<String> {
+        let files = self.config.repository.changed_files(self.base(base))?;
+        let (mut notes, _) = self.config.notes.read(self.workspace)?;
+        notes.retain(|note| files.contains(&note.file));
+        let Plan { releases, .. } = self.create_plan(notes)?;
+        Ok(describe_change(&releases, self.workspace, self.config.format.as_ref()))
+    }
+
     /// Writes the new versions, changelogs and lockfiles, and removes the notes.
     pub fn version(&self) -> Result<Vec<Release<'a>>> {
         let Plan { releases, notes, problems } = self.plan()?;
@@ -208,6 +217,10 @@ impl<'a> ReleaseTool<'a> {
         Ok(Some(url))
     }
 
+    pub fn comment(&self, pull_request: u64, base: Option<&str>) -> Result<()> {
+        self.forge()?.save_comment(pull_request, &self.preview(base)?)
+    }
+
     fn forge(&self) -> Result<&dyn Forge> {
         self.config.forge.as_deref().context("The config has no forge, like GitHub.")
     }
@@ -220,7 +233,7 @@ impl<'a> ReleaseTool<'a> {
 
     /// Publishes every release that isn't everywhere yet. Returns whether all of them are now.
     pub fn publish(&self, dry_run: bool, on_result: &mut dyn FnMut(&Published)) -> Result<bool> {
-        let repository = &self.config.repository;
+        let Config { repository, forge, format, .. } = self.config;
         let releases = Ledger::load(&self.workspace.root)?.releases(self.workspace);
         if releases.is_empty() {
             return Ok(true);
@@ -235,6 +248,8 @@ impl<'a> ReleaseTool<'a> {
                 root: &self.workspace.root,
                 commit: &repository.current_commit()?,
                 repository: repository.as_ref(),
+                forge: forge.as_deref(),
+                format: format.as_ref(),
             },
             dry_run,
         };

@@ -164,8 +164,15 @@ impl Server {
             found.map(|(_, body)| body.clone()).collect::<Vec<_>>()
         };
         match path {
+            "" => json_answer(200, &json!({})),
             "pulls" => json_answer(200, &json!(created("POST pulls"))),
-            _ => (404, vec![]),
+            "issues/7/comments" => json_answer(200, &json!(created("POST issues/7/comments"))),
+            path => {
+                let tag = path.strip_prefix("releases/tags/").unwrap().replace("%40", "@");
+                let exists =
+                    created("POST releases").iter().any(|release| release["tag_name"] == *tag);
+                json_answer(if exists { 200 } else { 404 }, &json!({}))
+            }
         }
     }
 

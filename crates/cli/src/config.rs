@@ -15,7 +15,7 @@ use polymo_release::{
     ByType, Config,
     interfaces::{ReleaseEcosystem, Rule, Target},
     rules::{ChangesHaveNotes, NotesListUsers, PublishedCodeIsInstalled},
-    targets::GitTag,
+    targets::{ForgeRelease, GitTag},
 };
 use polymo_workspace::{Ecosystem, Workspace};
 use serde::Deserialize;
@@ -62,6 +62,7 @@ enum BuiltInRule {
 #[serde(rename_all = "kebab-case")]
 enum BuiltInTarget {
     GitTag,
+    GithubRelease,
 }
 
 impl Default for File {
@@ -130,6 +131,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     let targets = release.targets.into_iter().map(|target| -> Box<dyn Target> {
         match target {
             BuiltInTarget::GitTag => Box::new(GitTag),
+            BuiltInTarget::GithubRelease => Box::new(ForgeRelease),
         }
     });
     Ok(Setup {
