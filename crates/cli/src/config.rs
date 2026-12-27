@@ -11,6 +11,7 @@ use polymo_git::Git;
 use polymo_github::GitHub;
 use polymo_go::{Go, GoReleaser};
 use polymo_node::{Node, NodeReleaser};
+use polymo_python::{Index, Python, PythonReleaser};
 use polymo_release::{
     ByType, Config,
     interfaces::{Releaser, Rule, Target},
@@ -32,6 +33,7 @@ struct File {
     /// The ones that no manifest can list, like a website that depends on a Rust package.
     dependencies: BTreeMap<String, Vec<String>>,
     go: GoSettings,
+    python: Index,
     release: ReleaseSettings,
 }
 
@@ -41,6 +43,7 @@ enum BuiltInEcosystem {
     Node,
     Cargo,
     Go,
+    Python,
 }
 
 #[derive(Default, Deserialize)]
@@ -79,11 +82,12 @@ enum BuiltInTarget {
 
 impl Default for File {
     fn default() -> Self {
-        use BuiltInEcosystem::{Cargo, Go, Node};
+        use BuiltInEcosystem::{Cargo, Go, Node, Python};
         Self {
-            ecosystems: vec![Node, Cargo, Go],
+            ecosystems: vec![Node, Cargo, Go, Python],
             dependencies: BTreeMap::new(),
             go: GoSettings::default(),
+            python: Index::default(),
             release: ReleaseSettings::default(),
         }
     }
@@ -135,7 +139,7 @@ pub fn load(folder: &Path) -> Result<Setup> {
     } else {
         File::default()
     };
-    let File { ecosystems, dependencies, go, release } = file;
+    let File { ecosystems, dependencies, go, python, release } = file;
     let languages = ecosystems.into_iter().map(|ecosystem| match ecosystem {
         BuiltInEcosystem::Node => {
             Language { ecosystem: Box::new(Node), releaser: Box::new(NodeReleaser) }
@@ -146,6 +150,10 @@ pub fn load(folder: &Path) -> Result<Setup> {
         BuiltInEcosystem::Go => Language {
             ecosystem: Box::new(Go { public: go.public.clone() }),
             releaser: Box::new(GoReleaser),
+        },
+        BuiltInEcosystem::Python => Language {
+            ecosystem: Box::new(Python),
+            releaser: Box::new(PythonReleaser { index: python.clone() }),
         },
     });
     let (mut ecosystems, mut releasers) = (vec![], BTreeMap::new());
