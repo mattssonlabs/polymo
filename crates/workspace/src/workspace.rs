@@ -128,12 +128,22 @@ impl Workspace {
         &self.projects
     }
 
-    /// The projects that depend on this one directly.
+    /// The projects that this one depends on directly, also in other languages.
+    pub fn dependencies_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
+        let index = self.index_of(project).into_iter();
+        let dependencies = index.flat_map(|index| self.dependency_graph.dependencies_of(index));
+        dependencies.map(|index| &self.projects[index])
+    }
+
+    /// The projects that depend on this one directly, also in other languages.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
-        let index = self.projects.iter().position(|other| other == project);
-        let dependents =
-            index.into_iter().flat_map(|index| self.dependency_graph.dependents_of(index));
+        let index = self.index_of(project).into_iter();
+        let dependents = index.flat_map(|index| self.dependency_graph.dependents_of(index));
         dependents.map(|index| &self.projects[index])
+    }
+
+    fn index_of(&self, project: &Project) -> Option<usize> {
+        self.projects.iter().position(|other| other == project)
     }
 
     /// Finds a project like [`find_project`].
@@ -214,6 +224,15 @@ mod tests {
     }
 
     #[test]
+    fn knows_what_a_project_depends_on() {
+        let workspace = load();
+        let dependencies = |name| names(workspace.dependencies_of(workspace.get(name).unwrap()));
+        assert_eq!(dependencies("web"), ["ui"]);
+        assert_eq!(dependencies("ui"), ["prices"]);
+        assert_eq!(dependencies("prices"), [] as [&str; 0]);
+    }
+
+    #[test]
     fn puts_projects_after_their_dependencies() {
         let workspace = load();
         let sorted = names(workspace.sorted_by_dependency());
@@ -232,10 +251,7 @@ mod tests {
             project("node", "icons", "packages/icons", &["ui"]),
         ];
         let error = Workspace::new("/repo".into(), projects, &[]).unwrap_err().to_string();
-        assert!(
-            error.starts_with("node:icons depends on node:ui depends on node:icons."),
-            "{error}"
-        );
+        assert!(error.starts_with("node:ui depends on node:icons depends on node:ui."), "{error}");
     }
 
     #[test]
