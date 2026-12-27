@@ -15,23 +15,18 @@ pub struct Project {
     pub path: RelativePathBuf,
     pub ecosystem: EcosystemId,
     pub name: ProjectName,
-    /// `None` when the project has no version, and so is never released.
+    /// `None` when the project has no version.
     pub version: Option<Version>,
-    /// `None` when its manifest doesn't say. Most languages publish it then.
+    /// `None` when its manifest doesn't say.
     pub visibility: Option<Visibility>,
-    /// The projects in the same ecosystem whose code in this repo ends up in this project. One
-    /// that's installed from a registry, or only used in tests, isn't listed.
+    /// The other projects in the repo that this one needs, in the same language. Leaves out the ones
+    /// that only its tests need.
     pub uses: Vec<ProjectName>,
 }
 
 impl Project {
     pub fn id(&self) -> ProjectId {
         ProjectId { ecosystem: self.ecosystem.clone(), name: self.name.clone() }
-    }
-
-    /// A project that doesn't say it is never uploaded by accident.
-    pub fn is_public(&self) -> bool {
-        self.visibility == Some(Visibility::Public)
     }
 
     pub fn folder(&self, root: &Path) -> PathBuf {
@@ -98,7 +93,7 @@ impl Version {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Visibility {
-    /// Goes to a registry, for people outside the repo. That can also be a company's own registry.
+    /// For people outside the repo too, like a library in a registry.
     Public,
     /// Only used in the repo, like an app.
     Private,

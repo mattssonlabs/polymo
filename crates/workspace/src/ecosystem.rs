@@ -5,8 +5,8 @@ use derive_more::{Display, From};
 
 use crate::{Project, Version};
 
-/// A language and its package manager. Every part of Polymo needs to find projects. What only one
-/// part needs is added in that part, like `ReleaseEcosystem`.
+/// A language and its package manager. Only has what every part of Polymo needs. A part that needs
+/// more adds its own trait.
 pub trait Ecosystem: Send + Sync {
     fn id(&self) -> &EcosystemId;
 
