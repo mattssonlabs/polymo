@@ -8,11 +8,10 @@ use polymo_workspace::{Project, ProjectId, Workspace};
 
 use crate::{Bump, Note, Problem, Release, ReleaseNote, interfaces::ReleaseEcosystem};
 
-/// Which projects get a new version.
 pub struct Plan<'a> {
     /// In the order they have to be published, so dependencies come first.
     pub releases: Vec<Release<'a>>,
-    /// The notes these releases use up.
+    /// Without the ones that wait for a project that is held back.
     pub notes: Vec<Note<'a>>,
     pub problems: Vec<Problem>,
 }
@@ -102,7 +101,7 @@ fn find_missing_versions(notes: &[Note]) -> Vec<Problem> {
     problems
 }
 
-/// The biggest type that the notes have for each project.
+/// The biggest bump that the notes have for each project.
 fn find_bumps(notes: &[Note]) -> BTreeMap<ProjectId, Bump> {
     let mut bumps = BTreeMap::new();
     for change in notes.iter().flat_map(|note| &note.changes) {
