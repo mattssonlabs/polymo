@@ -4,15 +4,13 @@ use anyhow::Result;
 
 use crate::{Project, find_project};
 
-/// One project that depends on another, so it has the other one's code in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dependency<'a> {
     pub dependent: &'a Project,
     pub dependency: &'a Project,
 }
 
-/// Knows dependencies that no manifest has, like a website that depends on a Rust package. The ones
-/// within a language come from its [`crate::Ecosystem`].
+/// Knows dependencies that no manifest has, like a website that depends on a Rust package.
 pub trait DependencySource {
     fn find_dependencies<'a>(
         &self,
@@ -21,7 +19,7 @@ pub trait DependencySource {
     ) -> Result<Vec<Dependency<'a>>>;
 }
 
-/// Dependencies that someone wrote down, by the project that has them.
+/// What each project depends on, by name.
 pub struct DeclaredDependencies(pub BTreeMap<String, Vec<String>>);
 
 impl DependencySource for DeclaredDependencies {

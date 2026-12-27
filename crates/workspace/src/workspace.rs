@@ -33,7 +33,6 @@ pub fn find_project<'a>(projects: &'a [Project], reference: &str) -> Result<&'a 
     }
 }
 
-/// All projects in a repo, in every language.
 #[derive(Debug)]
 pub struct Workspace {
     pub root: PathBuf,
@@ -43,7 +42,6 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Asks every ecosystem for its projects, and every source for more dependencies.
     pub fn load(
         root: PathBuf,
         ecosystems: &[&dyn Ecosystem],
@@ -123,19 +121,19 @@ impl Workspace {
         Ok(Self { root, projects, dependency_graph })
     }
 
-    /// Every project, sorted by folder.
+    /// Sorted by folder.
     pub fn projects(&self) -> &[Project] {
         &self.projects
     }
 
-    /// The projects that this one depends on directly, also in other languages.
+    /// Only direct ones, but also in other languages.
     pub fn dependencies_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.index_of(project).into_iter();
         let dependencies = index.flat_map(|index| self.dependency_graph.dependencies_of(index));
         dependencies.map(|index| &self.projects[index])
     }
 
-    /// The projects that depend on this one directly, also in other languages.
+    /// Only direct ones, but also in other languages.
     pub fn dependents_of(&self, project: &Project) -> impl Iterator<Item = &Project> {
         let index = self.index_of(project).into_iter();
         let dependents = index.flat_map(|index| self.dependency_graph.dependents_of(index));
@@ -146,7 +144,6 @@ impl Workspace {
         self.projects.iter().position(|other| other == project)
     }
 
-    /// Finds a project like [`find_project`].
     pub fn get(&self, reference: &str) -> Result<&Project> {
         find_project(&self.projects, reference)
     }
@@ -157,12 +154,11 @@ impl Workspace {
         if same.count() > 1 { project.id().to_string() } else { project.name.clone() }
     }
 
-    /// Where a project's folder is on this computer.
     pub fn absolute_path_of(&self, project: &Project) -> PathBuf {
         project.path.to_logical_path(&self.root)
     }
 
-    /// The project that a file belongs to. More than one if they share a folder.
+    /// The closest project, or several if they share a folder.
     pub fn owners_of(&self, file: &RelativePath) -> Vec<&Project> {
         let depth = |project: &Project| project.path.normalize().components().count();
         let is_owner = |project: &&Project| file.starts_with(project.path.normalize());
@@ -171,7 +167,7 @@ impl Workspace {
         owners().filter(|project| Some(depth(project)) == deepest).collect()
     }
 
-    /// Every project after its dependencies.
+    /// Dependencies come first.
     pub fn sorted_by_dependency(&self) -> Vec<&Project> {
         self.dependency_graph.sorted().map(|index| &self.projects[index]).collect()
     }
