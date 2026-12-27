@@ -14,7 +14,7 @@ pub trait Ecosystem: Send + Sync {
     fn find_projects(&self, root: &Path) -> Result<Vec<Project>>;
 
     /// Fails when a version isn't valid in this ecosystem.
-    fn check_version(&self, version: &Version) -> Result<()>;
+    fn validate_version(&self, version: &Version) -> Result<()>;
 }
 
 /// Which language a project is in, like `cargo`. Not a fixed list, because a repo can add its own.

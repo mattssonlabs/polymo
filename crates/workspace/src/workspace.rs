@@ -98,7 +98,7 @@ impl Workspace {
             let found = found.with_context(|| format!("Can't find {} projects", ecosystem.id()))?;
             for project in &found {
                 if let Some(version) = &project.version {
-                    ecosystem.check_version(version).with_context(|| {
+                    ecosystem.validate_version(version).with_context(|| {
                         format!("{} has the version {version}, which isn't valid", project.id())
                     })?;
                 }
@@ -269,7 +269,7 @@ mod tests {
                 Ok(vec![Project { version: Some("1.0".into()), ..web }])
             }
 
-            fn check_version(&self, _version: &Version) -> Result<()> {
+            fn validate_version(&self, _version: &Version) -> Result<()> {
                 bail!("It needs three parts")
             }
         }
