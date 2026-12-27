@@ -96,6 +96,13 @@ impl Workspace {
         let mut projects = vec![];
         for (ecosystem, found) in ecosystems.iter().zip(found) {
             let found = found.with_context(|| format!("Can't find {} projects", ecosystem.id()))?;
+            for project in &found {
+                if let Some(version) = &project.version {
+                    ecosystem.check_version(version).with_context(|| {
+                        format!("{} has the version {version}, which isn't valid", project.id())
+                    })?;
+                }
+            }
             projects.extend(found);
         }
         Self::new(root, projects, links)
@@ -186,8 +193,10 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
-    use crate::{DeclaredLinks, Visibility};
+    use crate::{DeclaredLinks, EcosystemId, Visibility};
 
     fn project(ecosystem: &'static str, name: &str, path: &str, uses: &[&str]) -> Project {
         Project {
@@ -245,6 +254,23 @@ mod tests {
         ];
         let error = Workspace::new("/repo".into(), projects, &[]).unwrap_err().to_string();
         assert!(error.starts_with("node:icons uses node:ui uses node:icons."), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_version_that_its_ecosystem_does_not_know() {
+        struct Node(EcosystemId);
+        impl Ecosystem for Node {
+            fn id(&self) -> &EcosystemId {
+                &self.0
+            }
+
+            fn find_projects(&self, _root: &Path) -> Result<Vec<Project>> {
+                let web = project("node", "web", "apps/web", &[]);
+                Ok(vec![Project { version: Some("1.0".into()), ..web }])
+            }
+        }
+        let error = Workspace::load("/repo".into(), &[&Node("node".into())], &[]).unwrap_err();
+        assert_eq!(error.to_string(), "node:web has the version 1.0, which isn't valid");
     }
 
     #[test]
