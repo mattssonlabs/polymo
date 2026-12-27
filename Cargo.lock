@@ -95,12 +95,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymo-dependencies"
+version = "0.0.0"
+dependencies = [
+ "indexmap",
+ "petgraph",
+]
+
+[[package]]
 name = "polymo-workspace"
 version = "0.0.0"
 dependencies = [
  "anyhow",
  "derive_more",
- "petgraph",
+ "polymo-dependencies",
  "relative-path",
 ]
 

@@ -1,14 +1,9 @@
 use std::{collections::BTreeMap, path::Path};
 
 use anyhow::Result;
+use polymo_dependencies::Dependency;
 
 use crate::{Project, find_project};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Dependency<'a> {
-    pub dependent: &'a Project,
-    pub dependency: &'a Project,
-}
 
 /// Knows dependencies that no manifest has, like a website that depends on a Rust package.
 pub trait DependencySource {
@@ -16,7 +11,7 @@ pub trait DependencySource {
         &self,
         root: &Path,
         projects: &'a [Project],
-    ) -> Result<Vec<Dependency<'a>>>;
+    ) -> Result<Vec<Dependency<&'a Project>>>;
 }
 
 /// What each project depends on, by name.
@@ -27,7 +22,7 @@ impl DependencySource for DeclaredDependencies {
         &self,
         _root: &Path,
         projects: &'a [Project],
-    ) -> Result<Vec<Dependency<'a>>> {
+    ) -> Result<Vec<Dependency<&'a Project>>> {
         let mut found = vec![];
         for (dependent, dependencies) in &self.0 {
             for dependency in dependencies {
