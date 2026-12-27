@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    iter,
     path::PathBuf,
     thread,
 };
@@ -142,13 +143,14 @@ impl Workspace {
         project.path.to_logical_path(&self.root)
     }
 
-    /// The closest project, or several if they share a folder.
+    /// The projects in the closest folder above the file. Several can share one, like a Rust and a
+    /// Python project.
     pub fn owners_of(&self, file: &RelativePath) -> Vec<&Project> {
-        let depth = |project: &Project| project.path.normalize().components().count();
-        let is_owner = |project: &&Project| file.starts_with(project.path.normalize());
-        let owners = || self.projects().filter(is_owner);
-        let deepest = owners().map(depth).max();
-        owners().filter(|project| Some(depth(project)) == deepest).collect()
+        let projects_in = |folder: &RelativePath| -> Vec<_> {
+            self.projects().filter(|project| project.path.normalize() == folder).collect()
+        };
+        let folders = iter::successors(file.parent(), |folder| folder.parent());
+        folders.map(projects_in).find(|projects| !projects.is_empty()).unwrap_or_default()
     }
 
     /// Dependencies come first.
@@ -358,5 +360,17 @@ Remove one of these dependencies, or move what they share into another project."
         let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
         assert_eq!(names(workspace.owners_of("src/index.ts".as_ref())), ["site"]);
         assert_eq!(names(workspace.owners_of("packages/ui/index.ts".as_ref())), ["ui"]);
+    }
+
+    #[test]
+    fn a_file_belongs_to_every_project_in_the_same_folder() {
+        let projects = vec![
+            project("cargo", "dates", "packages/dates", &[]),
+            project("python", "dates", "packages/dates", &[]),
+        ];
+        let workspace = Workspace::new("/repo".into(), projects, &BTreeMap::new()).unwrap();
+        let owners = workspace.owners_of("packages/dates/README.md".as_ref());
+        let ids: Vec<_> = owners.iter().map(|project| project.id().to_string()).collect();
+        assert_eq!(ids, ["cargo:dates", "python:dates"]);
     }
 }
