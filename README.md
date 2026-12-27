@@ -8,7 +8,7 @@ Tools for repositories with projects in several languages.
 
 | Folder | What's in it |
 | --- | --- |
-| [`crates/dependencies`](crates/dependencies) | What depends on what, and in which order |
+| [`crates/dependencies`](crates/dependencies) | A generic dependency graph with topological sorting and cycle detection |
 | [`crates/workspace`](crates/workspace) | The projects in a repo and how they depend on each other |
 
 ## Work on it
