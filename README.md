@@ -3,3 +3,102 @@
 Tools for repositories with projects in several languages.
 
 **This is early work.** It isn't ready for others to use, nothing is published yet, and anything can change.
+
+## Polymo Release
+
+Turns notes about changes into new versions, changelogs, tags and published packages. It works the same for JavaScript and TypeScript (pnpm), Rust (Cargo), Go, and Python (uv), and it finds the projects by itself.
+
+A pull request adds a note, in the same format as [Changesets](https://changesets.dev):
+
+```sh
+polymo release add ui=minor web=minor admin=none -m "The date picker is faster"
+```
+
+```md
+---
+"ui": minor
+"web": minor
+"admin": none
+---
+
+The date picker is faster
+```
+
+Only the projects in the list get the text. A project that uses a changed one in the same repo is released too, and `none` says that nobody will notice anything there.
+
+| Command | What it does |
+| --- | --- |
+| `polymo release add` | Adds a note |
+| `polymo release check` | Fails if a pull request changes a project without a note, also when only a lockfile changes |
+| `polymo release preview` | Shows the release notes that a pull request adds, or comments them with `--comment <number>` |
+| `polymo release status` | Shows what the waiting notes will release |
+| `polymo release version` | Writes the versions, changelogs and lockfiles |
+| `polymo release pull-request` | Does the same on a branch, and creates or updates the pull request for it |
+| `polymo release publish` | Publishes what isn't published yet. `--dry-run` only shows it |
+
+### When publishing fails halfway
+
+Run `polymo release publish` again on the same commit. It asks every registry, and the Git server, what they already have, and only does the rest. If a project fails, the projects that use it wait, and everything else goes on.
+
+`.polymo/releases.json` has the last release of every project. It's what `publish` works from, so nothing is published that wasn't in a release. It's also where Polymo keeps the versions of Go modules until they're tagged.
+
+### Settings
+
+Everything has a default. To change something, add a `polymo.toml` to the root of the repo:
+
+```toml
+# Links between languages, which no manifest has. The website uses a Rust package here.
+[uses]
+web = ["prices"]
+
+[go]
+# The folders of modules that others use. Go has no setting for it.
+published = ["packages/dates"]
+
+[release]
+main-branch = "main"
+hold-back = ["admin"]
+rules = ["changes-have-notes", "notes-list-users", "published-code-is-installed"]
+targets = [
+    { name = "deploy", projects = ["apps/web"], command = ["pnpm", "run", "deploy"] },
+    "git-tag",
+    "github-release",
+]
+```
+
+### Add a language or a rule
+
+A script in any language can add one, without compiling anything:
+
+```toml
+[scripts]
+elixir = { command = ["python3", "tools/elixir.py"] }
+
+[release]
+rules = ["changes-have-notes", { command = ["python3", "tools/my_rule.py"] }]
+```
+
+Polymo starts the script for each question, with JSON on its standard input like `{ "protocol": 1, "method": "findProjects" }`, and reads the answer as JSON. The questions are described in [ecosystem.rs](crates/integrations/scripts/src/ecosystem.rs) and [rule.rs](crates/integrations/scripts/src/rule.rs), and [scripts.rs](crates/cli/tests/scripts.rs) has a small example of both.
+
+## How it's built
+
+| Folder | What's in it |
+| --- | --- |
+| [`crates/workspace`](crates/workspace) | The projects in a repo and which ones use each other. Every part of Polymo builds on it, so it knows nothing about releases |
+| [`crates/release`](crates/release) | Polymo Release. Everything it needs from outside is behind an [interface](crates/release/src/interfaces) |
+| [`crates/ecosystems`](crates/ecosystems) | One crate per language |
+| [`crates/integrations`](crates/integrations) | Git, GitHub, the note format, and scripts |
+| [`crates/support`](crates/support) | What several of those need, like running programs |
+| [`crates/cli`](crates/cli) | The command line. [config.rs](crates/cli/src/config.rs) is the only place that knows which languages, registries and hosts there are |
+
+The parts can't reach around the interfaces, because they're separate crates that don't depend on each other.
+
+## Work on it
+
+The tests need Node.js, pnpm, Rust, Go, uv and Python. They never publish anything: [server.rs](crates/cli/tests/support/server.rs) stands in for npm, crates.io, PyPI and GitHub.
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo fmt --all
+```

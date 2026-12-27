@@ -1,0 +1,11 @@
+[package]
+name = "api"
+version = "1.0.0"
+edition = "2024"
+description = "x"
+license = "MIT"
+publish = false
+
+[dependencies]
+prices = { path = "../../packages/prices" }
+itoa = "1.0"

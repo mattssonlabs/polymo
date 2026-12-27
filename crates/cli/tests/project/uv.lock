@@ -1,0 +1,25 @@
+version = 1
+revision = 5
+requires-python = ">=3.12"
+
+[manifest]
+members = [
+    "jobs",
+    "pydates",
+]
+
+[[package]]
+name = "jobs"
+version = "1.0.0"
+source = { editable = "apps/jobs" }
+dependencies = [
+    { name = "pydates" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydates", editable = "packages/pydates" }]
+
+[[package]]
+name = "pydates"
+version = "1.0.0"
+source = { editable = "packages/pydates" }

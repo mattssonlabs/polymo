@@ -1,0 +1,13 @@
+[package]
+name = "polymo-workspace"
+version = "0.0.0"
+description = "Finds the projects in a repo, in any language, and what uses what"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

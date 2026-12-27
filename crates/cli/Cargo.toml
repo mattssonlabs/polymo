@@ -1,0 +1,31 @@
+[package]
+name = "polymo"
+version = "0.0.0"
+description = "Tools for repositories with projects in several languages"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+polymo-cargo.workspace = true
+polymo-changesets.workspace = true
+polymo-git.workspace = true
+polymo-github.workspace = true
+polymo-go.workspace = true
+polymo-node.workspace = true
+polymo-python.workspace = true
+polymo-release.workspace = true
+polymo-scripts.workspace = true
+polymo-workspace.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true
+tiny_http.workspace = true
+
+[lints]
+workspace = true
