@@ -4,33 +4,42 @@ use std::{
 };
 
 use anyhow::Result;
-use polymo_workspace::{Project, ProjectId, Workspace};
+use polymo_workspace::{EcosystemId, Project, ProjectId, Workspace};
+use thiserror::Error;
 
-use crate::{Bump, Change, Problem, ProjectBump, Release, ReleaseNote, interfaces::Releaser};
+use crate::{
+    Bump, Change, Problem, Problems, ProjectBump, Release, ReleaseNote, interfaces::Releaser,
+};
 
+#[derive(Debug)]
 pub struct Plan<'a> {
     /// In the order they have to be published, so dependencies come first.
     pub releases: Vec<Release<'a>>,
-    /// Without the ones that wait for a project that is held back.
-    pub changes: Vec<Change<'a>>,
-    pub problems: Vec<Problem>,
+    pub released_changes: Vec<Change<'a>>,
+}
+
+#[derive(Debug, Error)]
+#[error(transparent)]
+pub enum PlanError {
+    Invalid(#[from] Problems),
+    Other(#[from] anyhow::Error),
 }
 
 pub struct PlanInput<'a, 'b> {
     pub workspace: &'a Workspace,
     pub changes: Vec<Change<'a>>,
     pub held_back: &'b BTreeSet<ProjectId>,
-    pub releaser_of: &'b dyn Fn(&Project) -> &'b dyn Releaser,
+    pub releasers: &'b BTreeMap<EcosystemId, Box<dyn Releaser>>,
 }
 
 impl<'a> Plan<'a> {
-    pub fn create(input: PlanInput<'a, '_>) -> Result<Self> {
-        let PlanInput { workspace, changes, held_back, releaser_of } = input;
+    pub fn create(input: PlanInput<'a, '_>) -> Result<Self, PlanError> {
+        let PlanInput { workspace, changes, held_back, releasers } = input;
         let mut problems = vec![];
 
-        let changes = changes_to_release(changes, held_back, &mut problems);
-        problems.extend(find_missing_versions(&changes));
-        let mut bumps = find_bumps(&changes);
+        let released_changes = changes_to_release(changes, held_back, &mut problems);
+        problems.extend(find_missing_versions(&released_changes));
+        let mut bumps = find_bumps(&released_changes);
         add_dependents(&mut bumps, workspace, held_back);
 
         let mut releases = vec![];
@@ -38,7 +47,8 @@ impl<'a> Plan<'a> {
             let (Some(bump), Some(current)) = (bumps.get(&project.id()), &project.version) else {
                 continue;
             };
-            let releaser = releaser_of(project);
+            let releaser = releasers.get(&project.ecosystem);
+            let releaser = releaser.expect("every ecosystem should have a releaser");
             let Ok(version) = releaser.version_scheme().next(current, *bump) else {
                 problems.push(Problem::new(format!(
                     "{} has the version {current}, which can't be increased.",
@@ -51,12 +61,13 @@ impl<'a> Plan<'a> {
                 bump: *bump,
                 tag: format!("{}/{}@{version}", project.ecosystem, project.name),
                 version,
-                notes: find_release_notes(&changes, project),
+                notes: find_release_notes(&released_changes, project),
             };
             problems.extend(releaser.validate_release(&workspace.root, &release)?);
             releases.push(release);
         }
-        Ok(Self { releases, changes, problems })
+        Problems::fail_if_any(problems)?;
+        Ok(Self { releases, released_changes })
     }
 }
 
@@ -147,7 +158,7 @@ fn find_release_notes(changes: &[Change], project: &Project) -> Vec<ReleaseNote>
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use polymo_workspace::{EcosystemId, Visibility};
+    use polymo_workspace::Visibility;
 
     use super::*;
     use crate::{SemanticVersions, VersionScheme};
@@ -210,15 +221,10 @@ mod tests {
         workspace: &'a Workspace,
         changes: Vec<Change<'a>>,
         held_back: &[&str],
-    ) -> Plan<'a> {
+    ) -> Result<Plan<'a>, PlanError> {
         let held_back = held_back.iter().map(|name| workspace.get(name).unwrap().id()).collect();
-        Plan::create(PlanInput {
-            workspace,
-            changes,
-            held_back: &held_back,
-            releaser_of: &|_| &Fake,
-        })
-        .unwrap()
+        let releasers = BTreeMap::from([(FAKE.clone(), Box::new(Fake) as Box<dyn Releaser>)]);
+        Plan::create(PlanInput { workspace, changes, held_back: &held_back, releasers: &releasers })
     }
 
     /// Every release as `name version`, with how many notes it got.
@@ -242,7 +248,7 @@ mod tests {
             change(&workspace, &[("prices", "minor"), ("api", "none")], "Prices in SEK"),
             change(&workspace, &[("prices", "patch"), ("api", "patch")], "Totals are rounded"),
         ];
-        let plan = plan(&workspace, changes, &[]);
+        let plan = plan(&workspace, changes, &[]).unwrap();
         let expected = [
             ("prices 1.1.0", 2),
             ("api 1.0.1", 1),
@@ -260,16 +266,16 @@ mod tests {
             change(&workspace, &[("ui", "patch")], "Fixed"),
             change(&workspace, &[("web", "minor")], "New start page"),
         ];
-        let plan = plan(&workspace, changes, &["web"]);
+        let plan = plan(&workspace, changes, &["web"]).unwrap();
         assert_eq!(describe(&plan), expect([("ui 1.0.1", 1), ("admin 1.0.1", 0)]));
-        assert_eq!(plan.changes.len(), 1);
+        assert_eq!(plan.released_changes.len(), 1);
     }
 
     #[test]
     fn a_note_cannot_mix_projects_that_are_held_back_with_others() {
         let workspace = workspace();
         let changes = vec![change(&workspace, &[("ui", "patch"), ("web", "minor")], "Fixed")];
-        let plan = plan(&workspace, changes, &["web"]);
-        assert_eq!(plan.problems[0].help.as_deref(), Some("Split it into two notes."));
+        let error = plan(&workspace, changes, &["web"]).unwrap_err();
+        assert!(error.to_string().ends_with("Split it into two notes."), "{error}");
     }
 }
