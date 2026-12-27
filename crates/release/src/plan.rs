@@ -50,7 +50,7 @@ impl<'a> Plan<'a> {
             let release = Release {
                 project,
                 bump: *bump,
-                tag: format!("{}@{version}", project.name),
+                tag: format!("{}/{}@{version}", project.ecosystem, project.name),
                 version,
                 notes: find_release_notes(&notes, project),
             };
