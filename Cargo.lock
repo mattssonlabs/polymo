@@ -47,7 +47,6 @@ dependencies = [
  "anyhow",
  "derive_more",
  "relative-path",
- "semver",
 ]
 
 [[package]]
