@@ -1,17 +1,14 @@
-use std::cmp::Ordering;
-
 use derive_more::{Display, From};
 use relative_path::RelativePathBuf;
 
 use crate::EcosystemId;
 
 /// Something in the repo with its own manifest, like an app or a library.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
+    pub id: ProjectId,
     /// Its folder, from the root of the repo. `.` for the root itself.
     pub path: RelativePathBuf,
-    pub ecosystem: EcosystemId,
-    pub name: ProjectName,
     /// `None` when the project has no version.
     pub version: Option<Version>,
     /// `None` when its manifest doesn't say.
@@ -19,37 +16,6 @@ pub struct Project {
     /// Only other projects in the repo. Leaves out the ones that only its tests need.
     pub dependencies: Vec<ProjectId>,
 }
-
-impl Project {
-    pub fn id(&self) -> ProjectId {
-        ProjectId { ecosystem: self.ecosystem.clone(), name: self.name.clone() }
-    }
-
-    /// What tells it apart from other projects in the repo, and what they're sorted by.
-    fn identity(&self) -> (&RelativePathBuf, &EcosystemId, &ProjectName) {
-        (&self.path, &self.ecosystem, &self.name)
-    }
-}
-
-impl Ord for Project {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.identity().cmp(&other.identity())
-    }
-}
-
-impl PartialOrd for Project {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for Project {
-    fn eq(&self, other: &Self) -> bool {
-        self.identity() == other.identity()
-    }
-}
-
-impl Eq for Project {}
 
 /// What a language calls a project, like `@workspace/web`. Another language can have a project with
 /// the same name.
