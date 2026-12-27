@@ -33,6 +33,7 @@ Only the projects in the list get the text. Every project has an id with its lan
 | Command | What it does |
 | --- | --- |
 | `polymo release add` | Adds a note |
+| `polymo release validate` | Fails if a pull request changes a project without a note |
 | `polymo release status` | Shows what the waiting notes will release |
 | `polymo release version` | Writes the versions, changelogs and lockfiles |
 
@@ -42,7 +43,9 @@ Everything has a default. To change something, add a `polymo.toml` to the root o
 
 ```toml
 [release]
+main-branch = "main"
 hold-back = ["admin"]
+rules = ["changes-have-notes", "notes-list-dependents", "published-code-is-installed"]
 ```
 
 ## How it's built
@@ -53,7 +56,7 @@ hold-back = ["admin"]
 | [`crates/workspace`](crates/workspace) | A monorepo model with project discovery and dependencies across languages |
 | [`crates/release`](crates/release) | A release planner with semantic versioning and automatic bumps for dependents |
 | [`crates/ecosystems`](crates/ecosystems) | One crate per language |
-| [`crates/integrations`](crates/integrations) | The note format |
+| [`crates/integrations`](crates/integrations) | Git and the note format |
 | [`crates/support`](crates/support) | Running programs and editing manifests |
 | [`crates/cli`](crates/cli) | The command line, where [config.rs](crates/cli/src/config.rs) puts the parts together |
 

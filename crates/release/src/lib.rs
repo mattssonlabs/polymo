@@ -1,4 +1,5 @@
 pub mod interfaces;
+pub mod rules;
 
 mod change;
 mod changelog;

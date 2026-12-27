@@ -1,0 +1,15 @@
+[package]
+name = "polymo-git"
+version = "0.0.0"
+description = "Git as the repository"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+polymo-release.workspace = true
+polymo-support.workspace = true
+relative-path.workspace = true
+
+[lints]
+workspace = true
