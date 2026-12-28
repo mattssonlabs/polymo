@@ -3,8 +3,9 @@ resolver = "3"
 members = [
     "crates/dependencies",
     "crates/ecosystems/*",
+    "crates/process",
     "crates/release",
-    "crates/support",
+    "crates/toml",
     "crates/workspace",
 ]
 
@@ -27,7 +28,8 @@ toml_edit = "0.25.22"
 polymo-dependencies = { path = "crates/dependencies" }
 polymo-workspace = { path = "crates/workspace" }
 polymo-release = { path = "crates/release" }
-polymo-support = { path = "crates/support" }
+polymo-process = { path = "crates/process" }
+polymo-toml = { path = "crates/toml" }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

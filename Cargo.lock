@@ -111,8 +111,9 @@ name = "polymo-cargo"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "polymo-process",
  "polymo-release",
- "polymo-support",
+ "polymo-toml",
  "polymo-workspace",
  "semver",
  "serde",
@@ -129,6 +130,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "polymo-process"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "polymo-release"
 version = "0.0.0"
 dependencies = [
@@ -140,7 +148,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "polymo-support"
+name = "polymo-toml"
 version = "0.0.0"
 dependencies = [
  "anyhow",

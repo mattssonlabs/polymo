@@ -7,8 +7,9 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+polymo-process.workspace = true
 polymo-release.workspace = true
-polymo-support.workspace = true
+polymo-toml.workspace = true
 polymo-workspace.workspace = true
 semver.workspace = true
 serde.workspace = true

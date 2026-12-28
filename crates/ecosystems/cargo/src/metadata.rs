@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use polymo_support::Run;
+use polymo_process::Run;
 use polymo_workspace::{Project, ProjectId, Visibility, find_path};
 use serde::Deserialize;
 
@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(own.visibility, Some(Visibility::Private));
         assert_eq!(
             own.dependencies,
-            ["polymo-release", "polymo-support", "polymo-workspace"]
+            ["polymo-process", "polymo-release", "polymo-toml", "polymo-workspace"]
                 .map(|name| ProjectId::new(ID.clone(), name.into()))
                 .into()
         );

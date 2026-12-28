@@ -5,11 +5,9 @@ use std::{
 };
 
 use anyhow::Result;
+use polymo_process::Run;
 use polymo_release::{Release, ValidationIssue};
-use polymo_support::{
-    Run,
-    manifest::{edit_toml, replace_text},
-};
+use polymo_toml::{edit_toml, replace_text};
 use polymo_workspace::Project;
 use toml_edit::{DocumentMut, Item, TableLike};
 

@@ -1,5 +1,3 @@
-//! Changes TOML files without touching the comments, order and spacing around a change.
-
 use std::{fs, path::Path};
 
 use anyhow::{Context, Result};

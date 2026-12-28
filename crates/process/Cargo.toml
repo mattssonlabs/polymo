@@ -1,0 +1,12 @@
+[package]
+name = "polymo-process"
+version = "0.0.0"
+description = "A process runner with captured output and readable errors"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+
+[lints]
+workspace = true
