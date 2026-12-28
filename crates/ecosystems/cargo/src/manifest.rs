@@ -4,26 +4,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use polymo_process::Run;
 use polymo_release::{Release, ValidationIssue};
 use polymo_toml::{edit_toml, replace_text};
 use polymo_workspace::{Project, Version};
 use relative_path::RelativePath;
-use toml_edit::{DocumentMut, Item, TableLike};
+use toml_edit::{DocumentMut, Item, Table, TableLike};
 
 use crate::metadata;
 
-/// Reads a field under `[package]`.
-pub fn read_field(manifest: &Path, name: &str) -> Result<Option<Item>> {
-    let document: DocumentMut = fs::read_to_string(manifest)?.parse()?;
-    Ok(document.get("package").and_then(|package| package.get(name)).cloned())
+/// Reads the `[package]` part of a crate's Cargo.toml.
+pub fn read_package_table(folder: &Path) -> Result<Table> {
+    let file = folder.join("Cargo.toml");
+    let mut document: DocumentMut = fs::read_to_string(&file)?.parse()?;
+    let package = document.remove("package").and_then(|package| package.into_table().ok());
+    package.with_context(|| format!("{} has no [package]", file.display()))
 }
 
 /// A version that's shared with other crates can't be changed for one of them.
 pub fn validate_version_field(root: &Path, project: &Project) -> Result<Vec<ValidationIssue>> {
-    let version = read_field(&project.path.to_logical_path(root).join("Cargo.toml"), "version")?;
-    if version.is_none_or(|version| version.is_str()) {
+    let package = read_package_table(&project.path.to_logical_path(root))?;
+    if package.get("version").is_none_or(Item::is_str) {
         return Ok(vec![]);
     }
     let message = format!("{} shares its version with other crates.", project.id());

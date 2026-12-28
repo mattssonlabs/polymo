@@ -4,7 +4,7 @@ use anyhow::Result;
 use cargo_metadata::{Dependency, DependencyKind, MetadataCommand, Package};
 use polymo_workspace::{Project, ProjectId, Visibility, get_relative_path};
 
-use crate::{ID, manifest::read_field};
+use crate::{ID, manifest::read_package_table};
 
 pub fn read(root: &Path) -> Result<Vec<Package>> {
     if !root.join("Cargo.toml").exists() {
@@ -37,23 +37,20 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
     packages
         .iter()
         .map(|package| {
-            let has = |field| {
-                Ok::<_, anyhow::Error>(
-                    read_field(package.manifest_path.as_std_path(), field)?.is_some(),
-                )
-            };
+            let folder = get_folder(package);
+            let table = read_package_table(folder)?;
             let visibility = match &package.publish {
                 Some(registries) if registries.is_empty() => Visibility::Private,
                 _ => Visibility::Public,
             };
             Ok(Project {
-                path: get_relative_path(root, get_folder(package))?,
+                path: get_relative_path(root, folder)?,
                 ecosystem: ID.clone(),
                 name: package.name.to_string(),
                 // Cargo says 0.0.0 for a crate without a version
-                version: has("version")?.then(|| package.version.to_string().into()),
+                version: table.contains_key("version").then(|| package.version.to_string().into()),
                 // Cargo publishes a crate that doesn't say anything
-                visibility: has("publish")?.then_some(visibility),
+                visibility: table.contains_key("publish").then_some(visibility),
                 dependencies: package.dependencies.iter().filter_map(find_id).collect(),
             })
         })
