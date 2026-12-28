@@ -7,13 +7,13 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+cargo_metadata.workspace = true
 polymo-process.workspace = true
 polymo-release.workspace = true
 polymo-toml.workspace = true
 polymo-workspace.workspace = true
+relative-path.workspace = true
 semver.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 toml_edit.workspace = true
 
 [lints]

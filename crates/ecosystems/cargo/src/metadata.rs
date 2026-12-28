@@ -1,48 +1,22 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
-use polymo_process::Run;
-use polymo_workspace::{Project, ProjectId, Visibility, find_path};
-use serde::Deserialize;
+use cargo_metadata::{Dependency, DependencyKind, MetadataCommand, Package};
+use polymo_workspace::{Project, ProjectId, Visibility, to_project_path};
 
 use crate::{ID, manifest::read_field};
-
-#[derive(Deserialize)]
-struct Metadata {
-    packages: Vec<Package>,
-}
-
-#[derive(Deserialize)]
-pub struct Package {
-    pub name: String,
-    version: String,
-    pub manifest_path: PathBuf,
-    /// The registries it can go to. `None` for any, empty for none.
-    pub publish: Option<Vec<String>>,
-    dependencies: Vec<Dependency>,
-}
-
-#[derive(Deserialize)]
-struct Dependency {
-    /// Only there for the code in this repo, so not for a published crate that has the same name as
-    /// one of ours.
-    path: Option<PathBuf>,
-    kind: Option<String>,
-}
-
-impl Package {
-    pub fn folder(&self) -> &Path {
-        self.manifest_path.parent().expect("a manifest should be in a folder")
-    }
-}
 
 pub fn read(root: &Path) -> Result<Vec<Package>> {
     if !root.join("Cargo.toml").exists() {
         return Ok(vec![]);
     }
-    let args = ["metadata", "--no-deps", "--offline", "--format-version", "1"];
-    let output = Run::new("cargo", root).args(args).output()?;
-    Ok(serde_json::from_str::<Metadata>(&output)?.packages)
+    let mut command = MetadataCommand::new();
+    command.current_dir(root).no_deps().other_options(["--offline".into()]);
+    Ok(command.exec()?.packages)
+}
+
+pub fn get_folder(package: &Package) -> &Path {
+    package.manifest_path.parent().expect("a manifest should be in a folder").as_std_path()
 }
 
 pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
@@ -50,29 +24,34 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
     let root = &root.canonicalize()?;
     let packages = read(root)?;
     let find_id = |dependency: &Dependency| {
-        let package =
-            packages.iter().find(|package| Some(package.folder()) == dependency.path.as_deref());
         // Tests aren't part of what others get
-        package
-            .filter(|_| dependency.kind.as_deref() != Some("dev"))
-            .map(|package| ProjectId::new(ID.clone(), package.name.clone()))
+        if dependency.kind == DependencyKind::Development {
+            return None;
+        }
+        // Only there for the code in this repo, so not for a published crate that has the same name
+        // as one of ours
+        let folder = dependency.path.as_ref()?;
+        let package = packages.iter().find(|package| get_folder(package) == folder)?;
+        Some(ProjectId::new(ID.clone(), package.name.to_string()))
     };
     packages
         .iter()
         .map(|package| {
             let has = |field| {
-                Ok::<_, anyhow::Error>(read_field(&package.manifest_path, field)?.is_some())
+                Ok::<_, anyhow::Error>(
+                    read_field(package.manifest_path.as_std_path(), field)?.is_some(),
+                )
             };
             let visibility = match &package.publish {
                 Some(registries) if registries.is_empty() => Visibility::Private,
                 _ => Visibility::Public,
             };
             Ok(Project {
-                path: find_path(root, package.folder())?,
+                path: to_project_path(root, get_folder(package))?,
                 ecosystem: ID.clone(),
-                name: package.name.clone(),
+                name: package.name.to_string(),
                 // Cargo says 0.0.0 for a crate without a version
-                version: has("version")?.then(|| package.version.clone().into()),
+                version: has("version")?.then(|| package.version.to_string().into()),
                 // Cargo publishes a crate that doesn't say anything
                 visibility: has("publish")?.then_some(visibility),
                 dependencies: package.dependencies.iter().filter_map(find_id).collect(),

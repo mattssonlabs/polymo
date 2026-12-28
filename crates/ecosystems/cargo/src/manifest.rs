@@ -8,7 +8,8 @@ use anyhow::Result;
 use polymo_process::Run;
 use polymo_release::{Release, ValidationIssue};
 use polymo_toml::{edit_toml, replace_text};
-use polymo_workspace::Project;
+use polymo_workspace::{Project, Version};
+use relative_path::RelativePath;
 use toml_edit::{DocumentMut, Item, TableLike};
 
 use crate::metadata;
@@ -33,30 +34,40 @@ pub fn validate_version_field(root: &Path, project: &Project) -> Result<Vec<Vali
 pub fn write_versions(root: &Path, releases: &[&Release]) -> Result<()> {
     // Cargo answers with the actual folders, also when the root is a link
     let root = &root.canonicalize()?;
-    let versions: BTreeMap<_, _> = releases
+    let versions = releases
         .iter()
-        .map(|release| (release.project.path.to_logical_path(root), release.version.as_str()))
+        .map(|release| (release.project.path.to_logical_path(root), &release.version))
         .collect();
     let packages = metadata::read(root)?;
-    let mut folders: BTreeSet<_> = packages.iter().map(metadata::Package::folder).collect();
+    let mut folders: BTreeSet<_> = packages.iter().map(metadata::get_folder).collect();
     folders.insert(root);
     for folder in folders {
-        edit_toml(&folder.join("Cargo.toml"), |manifest| update(manifest, folder, &versions))?;
+        let manifest = folder.join("Cargo.toml");
+        edit_toml(&manifest, |manifest| update_manifest(manifest, folder, &versions))?;
     }
+    update_lockfile(root)
+}
+
+/// Only changes the crates in this repo.
+fn update_lockfile(root: &Path) -> Result<()> {
     if !root.join("Cargo.lock").exists() {
         return Ok(());
     }
-    // Only changes the crates in this repo. Doesn't need the internet if Cargo has seen the others.
     let update = || Run::new("cargo", root).args(["update", "--workspace"]);
+    // Doesn't need the internet if Cargo has seen the other crates
     update().args(["--offline"]).output().or_else(|_| update().output())?;
     Ok(())
 }
 
 /// Changes a crate's own version, and the ones next to a `path` of another crate.
-fn update(manifest: &mut DocumentMut, folder: &Path, versions: &BTreeMap<PathBuf, &str>) {
+fn update_manifest(
+    manifest: &mut DocumentMut,
+    folder: &Path,
+    versions: &BTreeMap<PathBuf, &Version>,
+) {
     if let Some(version) = versions.get(folder) {
         let package = manifest.get_mut("package");
-        replace_text(package.and_then(|package| package.get_mut("version")), version);
+        replace_text(package.and_then(|package| package.get_mut("version")), version.as_str());
     }
     update_dependencies(manifest.as_table_mut(), folder, versions);
     if let Some(workspace) = manifest.get_mut("workspace").and_then(Item::as_table_like_mut) {
@@ -73,14 +84,15 @@ fn update(manifest: &mut DocumentMut, folder: &Path, versions: &BTreeMap<PathBuf
 fn update_dependencies(
     table: &mut dyn TableLike,
     folder: &Path,
-    versions: &BTreeMap<PathBuf, &str>,
+    versions: &BTreeMap<PathBuf, &Version>,
 ) {
     for field in ["dependencies", "dev-dependencies", "build-dependencies"] {
         let dependencies = table.get_mut(field).and_then(Item::as_table_like_mut);
         for (_, dependency) in dependencies.into_iter().flat_map(TableLike::iter_mut) {
             let Some(dependency) = dependency.as_table_like_mut() else { continue };
             let path = dependency.get("path").and_then(Item::as_str);
-            let new = path.and_then(|path| versions.get(&normalize(&folder.join(path))));
+            let new = path
+                .and_then(|path| versions.get(&RelativePath::new(path).to_logical_path(folder)));
             let old = dependency.get("version").and_then(Item::as_str);
             if let (Some(version), Some(old)) = (new, old) {
                 let operator =
@@ -90,19 +102,6 @@ fn update_dependencies(
             }
         }
     }
-}
-
-/// Removes `..`, like `apps/api/../../packages/prices`.
-fn normalize(path: &Path) -> PathBuf {
-    let mut result = PathBuf::new();
-    for part in path {
-        if part == ".." {
-            result.pop();
-        } else if part != "." {
-            result.push(part);
-        }
-    }
-    result
 }
 
 #[cfg(test)]
@@ -123,14 +122,16 @@ itoa = "1.0"
 path = "../../packages/dates"
 version = "1.0"
 "#;
-        let versions = BTreeMap::from([
-            (PathBuf::from("/repo/apps/api"), "1.0.1"),
-            (PathBuf::from("/repo/packages/prices"), "2.0.0"),
-            (PathBuf::from("/repo/packages/dates"), "3.0.0"),
-            (PathBuf::from("/repo/packages/itoa"), "4.0.0"),
-        ]);
+        let versions = [
+            ("/repo/apps/api", Version::from("1.0.1")),
+            ("/repo/packages/prices", Version::from("2.0.0")),
+            ("/repo/packages/dates", Version::from("3.0.0")),
+            ("/repo/packages/itoa", Version::from("4.0.0")),
+        ];
+        let versions =
+            versions.iter().map(|(folder, version)| (PathBuf::from(folder), version)).collect();
         let mut document: DocumentMut = manifest.parse().unwrap();
-        update(&mut document, Path::new("/repo/apps/api"), &versions);
+        update_manifest(&mut document, Path::new("/repo/apps/api"), &versions);
         let expected = manifest
             .replace("\"1.0.0\"", "\"1.0.1\"")
             .replace("\"^1.0\"", "\"^2.0.0\"")
