@@ -1,0 +1,8 @@
+id: no-bool-field
+valid:
+  - "struct Project { visibility: Option<Visibility> }"
+  - |
+    #[derive(Deserialize)]
+    struct Manifest { private: Option<bool> }
+invalid:
+  - "struct Project { published: Option<bool> }"

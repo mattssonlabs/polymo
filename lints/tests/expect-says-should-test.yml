@@ -1,0 +1,5 @@
+id: expect-says-should
+valid:
+  - fn cycle() { path.expect("the index should be in a cycle"); }
+invalid:
+  - fn cycle() { path.expect("the index is in a cycle"); }

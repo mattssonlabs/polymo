@@ -1,0 +1,12 @@
+id: short-comments
+language: rust
+severity: error
+message: This comment has more than two lines.
+note: Keep the reason, limit or example that the code can't show. If it still needs three lines, the code or the name is probably what's unclear.
+rule:
+  kind: line_comment
+  follows:
+    kind: line_comment
+    follows: { kind: line_comment }
+  not:
+    precedes: { kind: line_comment }

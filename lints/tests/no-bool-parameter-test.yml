@@ -1,0 +1,5 @@
+id: no-bool-parameter
+valid:
+  - "fn publish(mode: Mode) {}"
+invalid:
+  - "fn publish(dry_run: bool) {}"

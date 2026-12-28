@@ -1,0 +1,5 @@
+id: no-unnamed-number
+valid:
+  - fn cycle() { astar(graph, start, is_goal, |_| cost_per_edge, |_| no_estimate); }
+invalid:
+  - fn cycle() { astar(graph, start, is_goal, |_| 1, |_| 0); }

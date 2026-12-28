@@ -1,0 +1,11 @@
+id: no-text-for-things
+valid:
+  - "struct Project { pub path: RelativePathBuf }"
+  - "struct Project { pub dependencies: BTreeSet<ProjectId> }"
+  - "struct Project { pub name: String }"
+  - "impl EcosystemId { fn new(id: &'static str) -> Self { Self(id) } }"
+invalid:
+  - "struct Project { pub path: String }"
+  - "struct Project { pub version: Option<String> }"
+  - "struct Project { pub dependencies: Vec<String> }"
+  - "fn owners_of(file: &str) {}"

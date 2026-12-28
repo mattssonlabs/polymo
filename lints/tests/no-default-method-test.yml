@@ -1,0 +1,6 @@
+id: no-default-method
+valid:
+  - "trait Ecosystem { fn validate_version(&self) -> Result<()>; }"
+  - "impl Ecosystem for Cargo { fn validate_version(&self) -> Result<()> { Ok(()) } }"
+invalid:
+  - "trait Ecosystem { fn validate_version(&self) -> Result<()> { Ok(()) } }"

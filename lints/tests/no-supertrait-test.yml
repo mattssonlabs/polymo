@@ -1,0 +1,5 @@
+id: no-supertrait
+valid:
+  - "trait Ecosystem: Send + Sync {}"
+invalid:
+  - "trait ReleaseEcosystem: Ecosystem {}"

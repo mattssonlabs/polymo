@@ -1,0 +1,10 @@
+id: no-default-method
+language: rust
+severity: error
+message: A new implementation gets this default without anyone choosing it.
+note: Leave out the body, so that every implementation has to answer.
+rule:
+  kind: function_item
+  inside:
+    kind: declaration_list
+    inside: { kind: trait_item }

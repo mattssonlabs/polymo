@@ -1,0 +1,12 @@
+id: no-supertrait
+language: rust
+severity: error
+message: This ties two interfaces together, so nothing can implement only one of them.
+note: Make them separate traits on separate types, and put them together where they're used, like `Language`.
+rule:
+  kind: trait_item
+  has:
+    field: bounds
+    has:
+      kind: type_identifier
+      not: { regex: ^(Send|Sync|Debug|Display|Error)$ }

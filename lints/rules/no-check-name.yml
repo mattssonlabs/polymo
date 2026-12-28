@@ -1,0 +1,10 @@
+id: no-check-name
+language: rust
+severity: error
+message: "`check` doesn't say what happens or what comes back."
+note: "`validate_` tests input against rules, `is_` and `can_` answer yes or no, `verify_` compares with a reference. Otherwise, name what it looks up or decides."
+rule:
+  any: [{ kind: function_item }, { kind: function_signature_item }, { kind: enum_variant }, { kind: struct_item }]
+  has:
+    field: name
+    regex: ^([Cc]heck$|check_|Check[A-Z])|_check$

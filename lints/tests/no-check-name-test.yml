@@ -1,0 +1,7 @@
+id: no-check-name
+valid:
+  - fn validate_version() {}
+  - fn checksum() {}
+invalid:
+  - fn check_version() {}
+  - enum Command { Check }

@@ -1,0 +1,5 @@
+id: words-of-dependencies
+valid:
+  - "struct DependencyGraph<T> { items: IndexSet<T> }"
+invalid:
+  - "struct DependencyGraph { projects: Vec<ProjectId> }"
