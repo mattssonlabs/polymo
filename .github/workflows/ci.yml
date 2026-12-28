@@ -22,3 +22,5 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: npm install --global @ast-grep/cli@0.51.4
+      - run: ast-grep test --skip-snapshot-tests && ast-grep scan --error=unused-suppression

@@ -1,0 +1,8 @@
+id: no-function-field
+language: rust
+severity: error
+message: A function hides what is really passed in.
+note: Pass the data itself, or a trait that has a name.
+rule:
+  kind: field_declaration
+  has: { field: type, regex: dyn Fn }

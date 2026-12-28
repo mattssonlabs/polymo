@@ -1,0 +1,9 @@
+id: words-of-workspace
+language: rust
+severity: error
+message: The `workspace` crate shouldn't know about this.
+note: Move it to the crate that's about it. If it's only a comment, leave the mention out.
+files: ["**/crates/workspace/src/**"]
+rule:
+  any: [{ kind: identifier }, { kind: type_identifier }, { kind: field_identifier }, { kind: line_comment }]
+  regex: (?i)releas|publish|changelog|bump|upload|registry

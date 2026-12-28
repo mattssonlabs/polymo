@@ -18,4 +18,7 @@ Tools for repositories with projects in several languages.
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo fmt --all
+ast-grep scan
 ```
+
+[ast-grep](https://ast-grep.github.io) runs our own rules, which are in [`lints`](lints). How we write code is in [AGENTS.md](AGENTS.md).

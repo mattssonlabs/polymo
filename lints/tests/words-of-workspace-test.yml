@@ -1,0 +1,5 @@
+id: words-of-workspace
+valid:
+  - "/// `None` when its manifest doesn't say.\nstruct Project;"
+invalid:
+  - "/// `None` when the project is never released.\nstruct Project;"

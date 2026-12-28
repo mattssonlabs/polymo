@@ -1,0 +1,12 @@
+id: short-comments
+valid:
+  - |
+    /// One line
+    /// and another.
+    fn sorted() {}
+invalid:
+  - |
+    /// One line,
+    /// and another,
+    /// and one more.
+    fn sorted() {}

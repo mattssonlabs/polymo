@@ -1,0 +1,11 @@
+id: no-bool-parameter
+language: rust
+severity: error
+message: A call with `true` doesn't say what it turns on.
+note: Take an enum, or split the function in two.
+ignores: ["**/tests/**", "**/crates/cli/src/**"]
+rule:
+  kind: parameter
+  has:
+    field: type
+    regex: ^(Option<)?bool>?$

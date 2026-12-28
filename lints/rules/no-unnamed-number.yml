@@ -1,0 +1,8 @@
+id: no-unnamed-number
+language: rust
+severity: error
+message: The reader has to guess what this number means.
+note: Put it in a variable with a name, like `cost_per_edge`.
+rule:
+  kind: closure_expression
+  has: { field: body, any: [{kind: integer_literal},{kind: float_literal}] }

@@ -1,0 +1,5 @@
+id: no-function-field
+valid:
+  - "struct PlanInput<'a> { releasers: &'a BTreeMap<EcosystemId, Box<dyn Releaser>> }"
+invalid:
+  - "struct PlanInput<'a> { releaser_of: &'a dyn Fn(&Project) -> &'a dyn Releaser }"

@@ -1,0 +1,9 @@
+id: expect-says-should
+language: rust
+severity: error
+message: In a crash, this reads as if the opposite happened.
+note: Say what should be true, like "the index should be in a cycle".
+rule:
+  pattern: $VALUE.expect($MESSAGE)
+constraints:
+  MESSAGE: { kind: string_literal, not: { regex: should } }

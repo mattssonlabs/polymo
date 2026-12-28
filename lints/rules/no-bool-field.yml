@@ -1,0 +1,14 @@
+id: no-bool-field
+language: rust
+severity: error
+message: A bool doesn't say what its two values mean.
+note: Make an enum that names both, like `Visibility { Public, Private }`.
+ignores: ["**/tests/**", "**/crates/cli/src/**"]
+rule:
+  kind: field_declaration
+  not:
+    # Has the fields of the file that it reads
+    inside: { kind: struct_item, stopBy: end, follows: { kind: attribute_item, regex: Deserialize } }
+  has:
+    field: type
+    regex: ^(Option<)?bool>?$
