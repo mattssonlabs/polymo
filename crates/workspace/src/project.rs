@@ -27,8 +27,8 @@ impl Project {
     }
 }
 
-/// The path of a folder in the repo, as [`Project::path`] has it. Fails if it's somewhere else.
-pub fn to_project_path(root: &Path, folder: &Path) -> Result<RelativePathBuf> {
+/// `.` for the root itself. Fails for a folder outside it.
+pub fn get_relative_path(root: &Path, folder: &Path) -> Result<RelativePathBuf> {
     let path = RelativePathBuf::from_path(folder.strip_prefix(root)?)?;
     Ok(if path.as_str().is_empty() { ".".into() } else { path })
 }

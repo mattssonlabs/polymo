@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use cargo_metadata::{Dependency, DependencyKind, MetadataCommand, Package};
-use polymo_workspace::{Project, ProjectId, Visibility, to_project_path};
+use polymo_workspace::{Project, ProjectId, Visibility, get_relative_path};
 
 use crate::{ID, manifest::read_field};
 
@@ -47,7 +47,7 @@ pub fn find_projects(root: &Path) -> Result<Vec<Project>> {
                 _ => Visibility::Public,
             };
             Ok(Project {
-                path: to_project_path(root, get_folder(package))?,
+                path: get_relative_path(root, get_folder(package))?,
                 ecosystem: ID.clone(),
                 name: package.name.to_string(),
                 // Cargo says 0.0.0 for a crate without a version
